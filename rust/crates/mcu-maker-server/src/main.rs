@@ -38,7 +38,8 @@ use services::{
     news::handle_news_feed,
     serial_bridge::{
         handle_bridge_ports, handle_bridge_start, handle_bridge_status, handle_bridge_stop,
-        handle_bridge_ws, SerialBridgeService,
+        handle_bridge_ws, handle_direct_upload, handle_ide_plugin_install, handle_ide_plugin_status,
+        handle_ide_plugin_uninstall, handle_ide_ports, SerialBridgeService,
     },
     simulation_ws::{handle_simulation_ws, SimulationWsManager},
     warmup::{handle_warmup_cancel, handle_warmup_start, handle_warmup_status, WarmupService},
@@ -171,6 +172,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/serial-bridge/start", post(handle_bridge_start).with_state(serial_bridge.clone()))
         .route("/api/serial-bridge/stop", post(handle_bridge_stop).with_state(serial_bridge.clone()))
         .route("/api/serial-bridge/ws/:board_id", get(handle_bridge_ws).with_state(serial_bridge.clone()))
+        // Native Arduino IDE 2.x integration (0 drivers): pluggable discovery / monitor / upload
+        .route("/api/serial-bridge/ide-ports", get(handle_ide_ports).with_state(serial_bridge.clone()))
+        .route("/api/serial-bridge/direct-upload", post(handle_direct_upload).with_state(serial_bridge.clone()).layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024)))
+        .route("/api/serial-bridge/ide-plugin/status", get(handle_ide_plugin_status))
+        .route("/api/serial-bridge/ide-plugin/install", post(handle_ide_plugin_install))
+        .route("/api/serial-bridge/ide-plugin/uninstall", post(handle_ide_plugin_uninstall))
         // Simulation WebSocket
         .route("/api/simulation/ws/:client_id", get(handle_simulation_ws).with_state(simulation_ws.clone()))
         .route("/simulation/ws/:client_id", get(handle_simulation_ws).with_state(simulation_ws.clone()))
@@ -225,9 +232,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             std::process::exit(1);
         }
     };
+    write_server_port_file(config.port);
     axum::serve(listener, app).await?;
 
     Ok(())
+}
+
+/// Lets `mcu-maker-ide-bridge` find the running server even when it isn't on port 8001.
+fn write_server_port_file(port: u16) {
+    #[cfg(windows)]
+    let base = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from);
+    #[cfg(not(windows))]
+    let base = std::env::var_os("XDG_CACHE_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".cache")));
+    if let Some(dir) = base.map(|b| b.join("mcu-maker")) {
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(dir.join("server.port"), port.to_string());
+    }
 }
 
 async fn api_not_found() -> impl IntoResponse {

@@ -73,7 +73,7 @@ mkdir -p "$APPDIR/prebuilt/arduino-cli" \
          "$STAGE/usr/share/applications" "$STAGE/usr/share/pixmaps" \
          "$STAGE/usr/share/doc/$PKG"
 
-for b in mcu-maker-launcher mcu-maker-server mcu-maker-worker; do
+for b in mcu-maker-launcher mcu-maker-server mcu-maker-worker mcu-maker-ide-bridge; do
   install -m 0755 "rust/target/release/$b" "$APPDIR/$b"
 done
 install -m 0755 "$CLI_DIR/arduino-cli" "$APPDIR/prebuilt/arduino-cli/arduino-cli"

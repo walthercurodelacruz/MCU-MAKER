@@ -54,7 +54,7 @@ mkdir -p "$APPDIR/usr/bin" \
          "$APPDIR/usr/share/icons/hicolor/512x512/apps"
 
 # Copiar binarios compilados
-for b in mcu-maker-launcher mcu-maker-server mcu-maker-worker; do
+for b in mcu-maker-launcher mcu-maker-server mcu-maker-worker mcu-maker-ide-bridge; do
   install -m 0755 "rust/target/release/$b" "$APPDIR/usr/bin/$b"
 done
 

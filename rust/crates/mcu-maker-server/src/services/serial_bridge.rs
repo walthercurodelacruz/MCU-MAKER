@@ -1420,6 +1420,34 @@ impl SerialBridgeService {
         out
     }
 
+    /// Firmware pushed by `mcu-maker-ide-bridge upload` (Arduino IDE 2.x "Subir").
+    pub async fn direct_upload(&self, req: DirectUploadRequest) -> Result<String, String> {
+        let map = self.sessions.read().await;
+        let (board_id, session) = match req.board_id.as_deref() {
+            Some(id) if !id.is_empty() => map
+                .get_key_value(id)
+                .ok_or_else(|| format!("No hay Modo Puente activo para '{}'.", id))?,
+            _ => map
+                .iter()
+                .find(|(_, s)| s.info.try_read().map(|i| i.transport == "ide").unwrap_or(false))
+                .ok_or_else(|| "No hay ninguna placa con Modo Puente IDE activo en MCU Maker.".to_string())?,
+        };
+        let board_kind = {
+            let mut st = session.info.write().await;
+            st.upload_count += 1;
+            st.last_upload_bytes = req.byte_size;
+            let _ = session.events_tx.send(BridgeWsEvent::Status(st.clone()));
+            st.board_kind.clone()
+        };
+        let _ = session.events_tx.send(BridgeWsEvent::FirmwareUploaded {
+            format: req.format,
+            content: req.content,
+            byte_size: req.byte_size,
+            board_kind,
+        });
+        Ok(board_id.clone())
+    }
+
     pub async fn stop_session(&self, board_id: &str) -> bool {
         let removed = {
             let mut map = self.sessions.write().await;
@@ -1552,6 +1580,49 @@ impl SerialBridgeService {
                 );
                 return Ok(initial);
             }
+            "ide" => {
+                // Modo nativo Arduino IDE 2.x: 0 drivers. El IDE descubre la placa mediante
+                // Pluggable Discovery (mcu-maker-ide-bridge) y el Monitor Serie se conecta a este
+                // puerto TCP local de datos crudos (sin protocolo de bootloader).
+                let listener = TcpListener::bind("127.0.0.1:0")
+                    .await
+                    .map_err(|e| format!("No se pudo abrir el canal local del puente IDE: {}", e))?;
+                let local_addr = listener
+                    .local_addr()
+                    .map(|a| a.to_string())
+                    .unwrap_or_default();
+                let initial = BridgeSessionInfo {
+                    board_id: req.board_id.clone(),
+                    board_kind: req.board_kind.clone(),
+                    protocol: protocol_label(proto).to_string(),
+                    transport: "ide".to_string(),
+                    endpoint: local_addr,
+                    state: "listening".to_string(),
+                    rx_bytes: 0,
+                    tx_bytes: 0,
+                    upload_count: 0,
+                    last_upload_bytes: 0,
+                    last_error: None,
+                };
+                let info_arc = Arc::new(RwLock::new(initial.clone()));
+                spawn_ide_worker(
+                    listener,
+                    info_arc.clone(),
+                    stop_flag.clone(),
+                    rx_from_sim,
+                    events_tx.clone(),
+                );
+                self.sessions.write().await.insert(
+                    req.board_id.clone(),
+                    ActiveBridge {
+                        info: info_arc,
+                        stop_flag,
+                        tx_to_wire,
+                        events_tx,
+                    },
+                );
+                return Ok(initial);
+            }
             "pty" => {
                 #[cfg(unix)]
                 {
@@ -1596,7 +1667,7 @@ impl SerialBridgeService {
                 }
             }
             other => {
-                return Err(format!("Transporte no soportado: '{}'. Usa 'serial', 'tcp' o 'pty'.", other));
+                return Err(format!("Transporte no soportado: '{}'. Usa 'ide', 'serial', 'tcp' o 'pty'.", other));
             }
         };
         #[allow(unreachable_code)]
@@ -1733,6 +1804,69 @@ fn spawn_serial_worker(
             }
         }
         info!("[serial-bridge] Serial worker exited for {}", board_kind);
+    });
+}
+
+/// Raw UART passthrough worker for the native Arduino IDE 2.x integration (0 drivers).
+/// Serial Monitor / Serial Plotter bytes <-> simulated board UART, no bootloader emulation.
+fn spawn_ide_worker(
+    listener: TcpListener,
+    info_arc: Arc<RwLock<BridgeSessionInfo>>,
+    stop_flag: Arc<AtomicBool>,
+    mut rx_from_sim: mpsc::UnboundedReceiver<Vec<u8>>,
+    events_tx: broadcast::Sender<BridgeWsEvent>,
+) {
+    tokio::spawn(async move {
+        loop {
+            if stop_flag.load(Ordering::Relaxed) {
+                break;
+            }
+            let accepted = tokio::time::timeout(Duration::from_millis(250), listener.accept()).await;
+            let mut stream = match accepted {
+                Ok(Ok((s, _))) => s,
+                Ok(Err(_)) => continue,
+                Err(_) => {
+                    while rx_from_sim.try_recv().is_ok() {}
+                    continue;
+                }
+            };
+            let _ = stream.set_nodelay(true);
+            {
+                let mut st = info_arc.write().await;
+                st.state = "passthrough".to_string();
+                let _ = events_tx.send(BridgeWsEvent::Status(st.clone()));
+            }
+            let mut buf = [0u8; 4096];
+            loop {
+                if stop_flag.load(Ordering::Relaxed) {
+                    break;
+                }
+                tokio::select! {
+                    r = stream.read(&mut buf) => {
+                        match r {
+                            Ok(0) | Err(_) => break,
+                            Ok(n) => {
+                                info_arc.write().await.rx_bytes += n as u64;
+                                let text = String::from_utf8_lossy(&buf[..n]).to_string();
+                                let b64 = base64::engine::general_purpose::STANDARD.encode(&buf[..n]);
+                                let _ = events_tx.send(BridgeWsEvent::SerialRx { text, b64 });
+                            }
+                        }
+                    }
+                    Some(tx) = rx_from_sim.recv() => {
+                        if !tx.is_empty() && stream.write_all(&tx).await.is_ok() {
+                            info_arc.write().await.tx_bytes += tx.len() as u64;
+                        }
+                    }
+                    _ = tokio::time::sleep(Duration::from_millis(250)) => {}
+                }
+            }
+            let mut st = info_arc.write().await;
+            if st.state != "stopped" {
+                st.state = "listening".to_string();
+                let _ = events_tx.send(BridgeWsEvent::Status(st.clone()));
+            }
+        }
     });
 }
 
@@ -1966,6 +2100,91 @@ fn spawn_pty_worker(
 }
 
 // ── Axum HTTP & WebSocket Handlers ───────────────────────────────────────────
+
+#[derive(Debug, Deserialize)]
+pub struct DirectUploadRequest {
+    pub board_id: Option<String>,
+    /// "hex" | "bin"
+    pub format: String,
+    /// Base64 for "bin", plain Intel HEX text for "hex"
+    pub content: String,
+    pub byte_size: usize,
+}
+
+pub async fn handle_ide_ports(
+    State(service): State<Arc<SerialBridgeService>>,
+) -> impl IntoResponse {
+    let sessions: Vec<_> = service
+        .list_sessions()
+        .await
+        .into_iter()
+        .filter(|s| s.transport == "ide" && s.state != "stopped")
+        .collect();
+    Json(serde_json::json!({ "ports": sessions }))
+}
+
+pub async fn handle_direct_upload(
+    State(service): State<Arc<SerialBridgeService>>,
+    Json(payload): Json<DirectUploadRequest>,
+) -> impl IntoResponse {
+    match service.direct_upload(payload).await {
+        Ok(board_id) => (
+            StatusCode::OK,
+            Json(serde_json::json!({ "success": true, "board_id": board_id })),
+        ),
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "success": false, "error": e })),
+        ),
+    }
+}
+
+pub async fn handle_ide_plugin_status() -> impl IntoResponse {
+    Json(run_ide_bridge_cli(&["status"]).await)
+}
+
+pub async fn handle_ide_plugin_install() -> impl IntoResponse {
+    Json(run_ide_bridge_cli(&["install"]).await)
+}
+
+pub async fn handle_ide_plugin_uninstall() -> impl IntoResponse {
+    Json(run_ide_bridge_cli(&["uninstall"]).await)
+}
+
+fn find_ide_bridge_exe() -> Option<std::path::PathBuf> {
+    let name = if cfg!(windows) { "mcu-maker-ide-bridge.exe" } else { "mcu-maker-ide-bridge" };
+    let mut dirs: Vec<std::path::PathBuf> = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(d) = exe.parent() {
+            dirs.push(d.to_path_buf());
+            if let Some(p) = d.parent() {
+                dirs.push(p.to_path_buf());
+            }
+        }
+    }
+    dirs.push(std::path::PathBuf::from("/opt/mcu-maker"));
+    dirs.push(std::path::PathBuf::from("/opt/mcu-maker/bin"));
+    dirs.into_iter().map(|d| d.join(name)).find(|p| p.is_file())
+}
+
+async fn run_ide_bridge_cli(args: &[&str]) -> serde_json::Value {
+    let Some(exe) = find_ide_bridge_exe() else {
+        return serde_json::json!({ "success": false, "error": "No se encontro mcu-maker-ide-bridge junto al servidor." });
+    };
+    let mut cmd = tokio::process::Command::new(&exe);
+    cmd.args(args).arg("--json");
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    match cmd.output().await {
+        Ok(out) => serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap_or_else(|_| {
+            serde_json::json!({ "success": false, "error": String::from_utf8_lossy(&out.stderr).to_string() })
+        }),
+        Err(e) => serde_json::json!({ "success": false, "error": e.to_string() }),
+    }
+}
 
 pub async fn handle_bridge_ports() -> impl IntoResponse {
     Json(list_serial_ports())

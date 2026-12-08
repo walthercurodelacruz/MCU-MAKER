@@ -58,7 +58,7 @@ export interface BridgeUploadProgress {
 export interface BridgeStartParams {
   board_id: string;
   board_kind: string;
-  transport: 'serial' | 'tcp' | 'pty';
+  transport: 'ide' | 'serial' | 'tcp' | 'pty';
   port_name?: string;
   baud_rate?: number;
   tcp_port?: number;
@@ -104,6 +104,33 @@ export async function startBridgeSession(
     };
   }
   return { ok: true, session: data.session as BridgeSessionInfo };
+}
+
+export interface IdePluginStatus {
+  success: boolean;
+  installed?: boolean;
+  ide_detected?: boolean;
+  platforms?: string[];
+  note?: string;
+  error?: string;
+}
+
+export async function fetchIdePluginStatus(): Promise<IdePluginStatus> {
+  try {
+    const res = await fetch(`${apiBase()}/api/serial-bridge/ide-plugin/status`);
+    return (await res.json()) as IdePluginStatus;
+  } catch {
+    return { success: false, error: 'No se pudo consultar el estado de la integración' };
+  }
+}
+
+export async function installIdePlugin(): Promise<IdePluginStatus> {
+  try {
+    const res = await fetch(`${apiBase()}/api/serial-bridge/ide-plugin/install`, { method: 'POST' });
+    return (await res.json()) as IdePluginStatus;
+  } catch {
+    return { success: false, error: 'No se pudo instalar la integración con Arduino IDE' };
+  }
 }
 
 export async function stopBridgeSession(boardId: string): Promise<void> {

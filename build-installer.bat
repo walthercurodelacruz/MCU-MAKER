@@ -58,6 +58,7 @@ if "%REBUILD%"=="1" set "NEED_RUST=1"
 if not exist "rust\target\release\mcu-maker-launcher.exe" set "NEED_RUST=1"
 if not exist "rust\target\release\mcu-maker-server.exe" set "NEED_RUST=1"
 if not exist "rust\target\release\mcu-maker-worker.exe" set "NEED_RUST=1"
+if not exist "rust\target\release\mcu-maker-ide-bridge.exe" set "NEED_RUST=1"
 if "%NEED_RUST%"=="1" (
     echo Compilando suite Rust en modo release...
     cargo build --manifest-path "rust\Cargo.toml" --release

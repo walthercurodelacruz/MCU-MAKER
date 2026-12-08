@@ -73,6 +73,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "rust\target\release\mcu-maker-launcher.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "rust\target\release\mcu-maker-server.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "rust\target\release\mcu-maker-worker.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "rust\target\release\mcu-maker-ide-bridge.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 ; Icono oficial de la aplicacion
 Source: "frontend\public\favicon.ico"; DestDir: "{app}"; DestName: "mcu-maker.ico"; Flags: ignoreversion

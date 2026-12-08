@@ -3,6 +3,9 @@ import {
   attachBridgeClient,
   fetchBridgePorts,
   fetchBridgeSessions,
+  fetchIdePluginStatus,
+  installIdePlugin,
+  type IdePluginStatus,
   getActiveBridgeClient,
   startBridgeSession,
   stopBridgeSession,
@@ -23,7 +26,8 @@ interface SerialBridgeModalProps {
 export function SerialBridgeModal({ isOpen, onClose, board }: SerialBridgeModalProps) {
   const [portsInfo, setPortsInfo] = useState<BridgePortsResponse | null>(null);
   const [loadingPorts, setLoadingPorts] = useState(false);
-  const [transport, setTransport] = useState<'serial' | 'tcp' | 'pty'>('serial');
+  const [transport, setTransport] = useState<'ide' | 'serial' | 'tcp' | 'pty'>('ide');
+  const [idePlugin, setIdePlugin] = useState<IdePluginStatus | null>(null);
   const [selectedPort, setSelectedPort] = useState('');
   const [manualPort, setManualPort] = useState('');
   const [tcpPort, setTcpPort] = useState('4000');
@@ -41,9 +45,8 @@ export function SerialBridgeModal({ isOpen, onClose, board }: SerialBridgeModalP
     try {
       const info = await fetchBridgePorts();
       setPortsInfo(info);
-      if (info.supports_pty && info.ports.length === 0) {
-        setTransport('pty');
-      } else if (info.ports.length > 0 && !selectedPort) {
+      void fetchIdePluginStatus().then(setIdePlugin);
+      if (info.ports.length > 0 && !selectedPort) {
         setSelectedPort(info.ports[0].name);
       }
       // Re-sync existing server session if page was refreshed
@@ -94,6 +97,14 @@ export function SerialBridgeModal({ isOpen, onClose, board }: SerialBridgeModalP
     setBusy(true);
     setError(null);
     try {
+      if (transport === 'ide') {
+        const plugin = await installIdePlugin();
+        setIdePlugin(plugin);
+        if (!plugin.success) {
+          setError(plugin.error || 'No se pudo registrar MCU Maker en Arduino IDE');
+          return;
+        }
+      }
       const res = await startBridgeSession({
         board_id: board.id,
         board_kind: board.boardKind,
@@ -199,6 +210,13 @@ export function SerialBridgeModal({ isOpen, onClose, board }: SerialBridgeModalP
 
           <div className="sb-tabs">
             <button
+              className={`sb-tab ${transport === 'ide' ? 'active' : ''}`}
+              onClick={() => setTransport('ide')}
+              disabled={!!activeSession}
+            >
+              Arduino IDE 2.x (0 drivers)
+            </button>
+            <button
               className={`sb-tab ${transport === 'serial' ? 'active' : ''}`}
               onClick={() => setTransport('serial')}
               disabled={!!activeSession}
@@ -222,6 +240,33 @@ export function SerialBridgeModal({ isOpen, onClose, board }: SerialBridgeModalP
               Puente TCP / RFC2217 (Sin driver)
             </button>
           </div>
+
+          {transport === 'ide' && (
+            <div className="sb-info-box">
+              <strong>Integración nativa, sin drivers ni permisos de administrador</strong> (compatible con
+              Windows 11 HVCI y Linux). Al activar el puente, MCU Maker registra su integración en Arduino IDE
+              y la placa aparece en <strong>Herramientas → Puerto</strong> como{' '}
+              <code>mcumaker://{boardId}</code>.
+              <ol style={{ margin: '8px 0 0 18px', padding: 0 }}>
+                <li>Activa el puente aquí.</li>
+                <li>
+                  En Arduino IDE elige la placa{' '}
+                  <strong>{isEsp32 ? 'ESP32 Dev Module / ESP32S3 / ESP32C3 Dev Module' : isMega ? 'Arduino Mega or Mega 2560' : 'Arduino Uno / Nano'}</strong>{' '}
+                  y el puerto <strong>MCU Maker</strong>.
+                </li>
+                <li>Pulsa <strong>Subir</strong>: el firmware se carga en el circuito. El Monitor Serie funciona en ambos sentidos.</li>
+              </ol>
+              {idePlugin && !idePlugin.ide_detected && (
+                <div style={{ marginTop: 8 }}>
+                  No se detectó Arduino IDE 2.x con los cores <em>Arduino AVR Boards</em> / <em>esp32</em>. Instálalos desde el
+                  Gestor de placas del IDE (una sola vez).
+                </div>
+              )}
+              {idePlugin?.installed && (
+                <div style={{ marginTop: 8 }}>Integración instalada ✓. Si Arduino IDE estaba abierto, reinícialo la primera vez.</div>
+              )}
+            </div>
+          )}
 
           {transport === 'serial' && (
             <>
