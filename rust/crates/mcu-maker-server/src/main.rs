@@ -37,6 +37,7 @@ use services::{
     micropython_libs::{handle_mpy_fetch, handle_mpy_search, MicroPythonLibsService},
     news::handle_news_feed,
     simulation_ws::{handle_simulation_ws, SimulationWsManager},
+    warmup::{handle_warmup_cancel, handle_warmup_start, handle_warmup_status, WarmupService},
     wifi_config::{handle_get_wifi_config, handle_update_wifi_config, WiFiConfigService},
 };
 
@@ -92,6 +93,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let gateway = Arc::new(IoTGatewayService::with_port(config.port));
     let mpy_libs = Arc::new(MicroPythonLibsService::new());
     let simulation_ws = Arc::new(SimulationWsManager::new(gateway.clone()));
+    let warmup = Arc::new(WarmupService::new(arduino_cli.clone()));
     let wifi_config = Arc::new(WiFiConfigService::new());
 
     let state = AppState {
@@ -129,6 +131,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/compile/status/:job_id", get(handle_compile_status).with_state(compile.clone()))
         .route("/api/cache/clear", post(handle_cache_clear).with_state(compile.clone()))
         .route("/cache/clear", post(handle_cache_clear).with_state(compile.clone()))
+        // First-launch board core precompilation warmup
+        .route("/api/warmup/status", get(handle_warmup_status).with_state(warmup.clone()))
+        .route("/api/warmup/start", post(handle_warmup_start).with_state(warmup.clone()))
+        .route("/api/warmup/cancel", post(handle_warmup_cancel).with_state(warmup.clone()))
         // WiFi Configuration
         .route("/api/config/wifi", get(handle_get_wifi_config).post(handle_update_wifi_config).with_state(wifi_config.clone()))
         .route("/api/config/wifi/", get(handle_get_wifi_config).post(handle_update_wifi_config).with_state(wifi_config.clone()))

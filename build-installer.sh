@@ -9,12 +9,12 @@
 # al primer uso.
 #
 # Uso:      ./build-installer.sh
-# Instalar: sudo apt install ./dist-installer/mcu-maker_1.2.0_amd64.deb
+# Instalar: sudo apt install ./dist-installer/mcu-maker_1.3.0_amd64.deb
 #
 
 set -euo pipefail
 
-VERSION="1.2.0"
+VERSION="1.3.0"
 PKG="mcu-maker"
 ARCH="amd64"
 ARDUINO_CLI_VERSION="${ARDUINO_CLI_VERSION:-1.1.1}"

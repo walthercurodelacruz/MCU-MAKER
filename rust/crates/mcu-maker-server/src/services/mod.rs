@@ -9,4 +9,5 @@ pub mod libraries;
 pub mod micropython_libs;
 pub mod news;
 pub mod simulation_ws;
+pub mod warmup;
 pub mod wifi_config;

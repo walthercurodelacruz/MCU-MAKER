@@ -10,12 +10,12 @@
 # al primer uso.
 #
 # Uso:      ./build-rpm.sh
-# Instalar: sudo dnf install ./dist-installer/mcu-maker-1.2.0-1.x86_64.rpm
+# Instalar: sudo dnf install ./dist-installer/mcu-maker-1.3.0-1.x86_64.rpm
 #
 
 set -euo pipefail
 
-VERSION="1.2.0"
+VERSION="1.3.0"
 RELEASE="1"
 PKG="mcu-maker"
 ARCH="x86_64"

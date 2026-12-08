@@ -44,14 +44,20 @@ pub struct CompileResult {
 }
 
 static CORE_INSTALL_LOCK: std::sync::OnceLock<Mutex<()>> = std::sync::OnceLock::new();
-static BUILD_PATH_LOCK: std::sync::OnceLock<Mutex<()>> = std::sync::OnceLock::new();
+static BUILD_SLOT_LOCKS: std::sync::OnceLock<
+    std::sync::Mutex<std::collections::HashMap<String, std::sync::Arc<Mutex<()>>>>,
+> = std::sync::OnceLock::new();
 
 fn global_core_install_lock() -> &'static Mutex<()> {
     CORE_INSTALL_LOCK.get_or_init(|| Mutex::new(()))
 }
 
-fn global_build_path_lock() -> &'static Mutex<()> {
-    BUILD_PATH_LOCK.get_or_init(|| Mutex::new(()))
+fn lock_for_build_slot(slot_key: &str) -> std::sync::Arc<Mutex<()>> {
+    let map_mutex = BUILD_SLOT_LOCKS.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    let mut map = map_mutex.lock().unwrap_or_else(|e| e.into_inner());
+    map.entry(slot_key.to_string())
+        .or_insert_with(|| std::sync::Arc::new(Mutex::new(())))
+        .clone()
 }
 
 /// Resolves the bundled pure-Python libraries directory (`prebuilt/python_libs`, containing `pyserial`)
@@ -102,34 +108,92 @@ fn configure_python_env(cmd: &mut Command) {
     }
 }
 
-/// Persistent build-path directory per board FQBN and sketch stem so `arduino-cli`
-/// reuses compiled core (`core.a`) and library object files across compilations (~2.4s vs ~60s).
-fn persistent_build_path(effective_fqbn: &str, sketch_stem: &str) -> Option<PathBuf> {
-    let sanitized_fqbn: String = effective_fqbn
-        .chars()
+/// Normalizes an FQBN the exact same way `compile_with_progress` does before invoking `arduino-cli`.
+pub fn effective_board_fqbn(board_fqbn: &str) -> String {
+    let is_esp32 = board_fqbn.starts_with("esp32:") || board_fqbn.contains("esp32");
+    let no_flashmode = board_fqbn.contains("lolin32-lite");
+    if is_esp32 && !no_flashmode && !board_fqbn.contains("FlashMode") {
+        format!("{board_fqbn}:FlashMode=dio")
+    } else {
+        board_fqbn.to_string()
+    }
+}
+
+fn sanitize_cache_token(s: &str) -> String {
+    s.chars()
         .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
-        .collect();
-    let sanitized_stem: String = sketch_stem
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
-        .collect();
-    let dir_name = format!("{sanitized_fqbn}__{sanitized_stem}");
+        .collect()
+}
+
+/// Base directory for persistent per-board `core.a` build caches.
+/// On Windows, uses `%LOCALAPPDATA%\mcu-cache\build` so paths stay short, writable,
+/// and free of `Program Files` spaces (critical for ATTinyCore & ESP32 toolchains).
+/// On Linux/Unix, respects `MCU_MAKER_ARTIFACT_CACHE`, `cwd/artifacts`, or `$HOME/.cache`.
+pub fn persistent_build_cache_root() -> Option<PathBuf> {
     let mut bases = Vec::new();
     if let Ok(cache_env) = std::env::var("MCU_MAKER_ARTIFACT_CACHE") {
-        bases.push(PathBuf::from(cache_env).join("build-cache"));
+        if !cache_env.trim().is_empty() {
+            bases.push(PathBuf::from(cache_env).join("build-cache"));
+        }
     }
-    if let Ok(cwd) = std::env::current_dir() {
-        bases.push(cwd.join("artifacts").join("build-cache"));
+    #[cfg(windows)]
+    {
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            bases.push(PathBuf::from(local).join("mcu-cache").join("build"));
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        if let Some(xdg) = std::env::var_os("XDG_CACHE_HOME") {
+            if !xdg.is_empty() {
+                bases.push(PathBuf::from(xdg).join("mcu-maker").join("build-cache"));
+            }
+        }
+        if let Some(home) = std::env::var_os("HOME") {
+            bases.push(PathBuf::from(home).join(".cache").join("mcu-maker").join("build-cache"));
+        }
+        if let Ok(cwd) = std::env::current_dir() {
+            bases.push(cwd.join("artifacts").join("build-cache"));
+        }
     }
     bases.push(std::env::temp_dir().join("mcu-maker-build-cache"));
 
     for base in bases {
-        let dir = base.join(&dir_name);
-        if std::fs::create_dir_all(&dir).is_ok() {
-            return Some(dir);
+        if std::fs::create_dir_all(&base).is_ok() {
+            return Some(base);
         }
     }
     None
+}
+
+/// Persistent `(build_path, stable_sketch_dir)` per board FQBN and sketch stem so
+/// `arduino-cli` keeps a constant `sketchLocation` in `build.options.json` and actually
+/// reuses compiled `core/core.a` across edits (~4-12s vs ~45s on ESP32/RP2040).
+fn persistent_build_paths(effective_fqbn: &str, sketch_stem: &str) -> Option<(PathBuf, PathBuf)> {
+    let base = persistent_build_cache_root()?;
+    let sanitized_fqbn = sanitize_cache_token(effective_fqbn);
+    let sanitized_stem = sanitize_cache_token(sketch_stem);
+    let slot = base.join(format!("{sanitized_fqbn}__{sanitized_stem}"));
+    let build_dir = slot.join("build");
+    let sketch_dir = slot.join("src").join(sketch_stem);
+    if std::fs::create_dir_all(&build_dir).is_ok() && std::fs::create_dir_all(&sketch_dir).is_ok() {
+        Some((build_dir, sketch_dir))
+    } else {
+        None
+    }
+}
+
+/// Returns true if the given board FQBN already has a precompiled `core.a` cached for `sketch.ino`.
+pub fn is_board_core_warmed(board_fqbn: &str) -> bool {
+    let Some(base) = persistent_build_cache_root() else {
+        return false;
+    };
+    let eff = effective_board_fqbn(board_fqbn);
+    let slot = base.join(format!("{}__sketch", sanitize_cache_token(&eff)));
+    let build_dir = slot.join("build");
+    let core_a = build_dir.join("core").join("core.a");
+    let build_opts = build_dir.join("build.options.json");
+    core_a.is_file() && build_opts.is_file()
 }
 
 #[derive(Clone)]
@@ -139,9 +203,9 @@ pub struct ArduinoCLIService {
 
 pub const ADDITIONAL_URLS: &str = "https://espressif.github.io/arduino-esp32/package_esp32_index.json,https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json,http://drazzy.com/package_drazzy.com_index.json";
 
-/// Per-user Arduino data directory: `%LOCALAPPDATA%\Arduino15` on Windows,
+/// Per-user default Arduino data directory: `%LOCALAPPDATA%\Arduino15` on Windows,
 /// `~/.arduino15` on Linux.
-fn arduino_data_dir() -> Option<PathBuf> {
+fn default_user_arduino_data_dir() -> Option<PathBuf> {
     #[cfg(windows)]
     {
         std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("Arduino15"))
@@ -149,6 +213,115 @@ fn arduino_data_dir() -> Option<PathBuf> {
     #[cfg(not(windows))]
     {
         std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".arduino15"))
+    }
+}
+
+fn has_installed_packages(dir: &std::path::Path) -> bool {
+    let packages = dir.join("packages");
+    if !packages.is_dir() {
+        return false;
+    }
+    std::fs::read_dir(&packages)
+        .ok()
+        .map(|mut rd| {
+            rd.any(|e| {
+                e.ok()
+                    .map(|ent| ent.path().is_dir())
+                    .unwrap_or(false)
+            })
+        })
+        .unwrap_or(false)
+}
+
+/// Resolves a bundled offline Arduino data directory containing pre-installed `packages/`
+/// toolchains:
+/// 1. Adjacent `prebuilt/arduino-data` next to the executable (portable / Linux).
+/// 2. Dedicated Windows short-path offline directories (`%LOCALAPPDATA%\mcu-a15` for per-user
+///    installs, `C:\ProgramData\MCU-Maker\a15` for shared admin installs) to stay well under
+///    Windows 260-char MAX_PATH and 32 KB CreateProcess limits for ESP32 toolchains.
+/// 3. Ancestor `prebuilt/arduino-data` relative to `current_dir` (dev checkouts).
+pub fn find_bundled_arduino_data_dir() -> Option<PathBuf> {
+    if let Ok(cur_exe) = std::env::current_exe() {
+        if let Some(p) = cur_exe.parent() {
+            let direct = p.join("prebuilt").join("arduino-data");
+            if has_installed_packages(&direct) {
+                return Some(direct);
+            }
+        }
+    }
+    #[cfg(windows)]
+    {
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            let user_offline = PathBuf::from(local).join("mcu-a15");
+            if has_installed_packages(&user_offline) {
+                return Some(user_offline);
+            }
+        }
+        let shared_offline = std::env::var_os("ProgramData")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"))
+            .join("MCU-Maker")
+            .join("a15");
+        if has_installed_packages(&shared_offline) {
+            return Some(shared_offline);
+        }
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        let mut curr = Some(cwd.as_path());
+        while let Some(p) = curr {
+            let candidate = p.join("prebuilt").join("arduino-data");
+            if has_installed_packages(&candidate) {
+                return Some(candidate);
+            }
+            curr = p.parent();
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let opt = PathBuf::from("/opt/mcu-maker/prebuilt/arduino-data");
+        if has_installed_packages(&opt) {
+            return Some(opt);
+        }
+    }
+    None
+}
+
+/// Resolves the active Arduino data directory:
+/// 1. Explicit `ARDUINO_DIRECTORIES_DATA` env var if set.
+/// 2. Bundled offline `prebuilt/arduino-data` if populated with cores/toolchains.
+/// 3. Per-user default (`%LOCALAPPDATA%\Arduino15` on Windows, `~/.arduino15` on Linux).
+pub fn arduino_data_dir() -> Option<PathBuf> {
+    if let Some(override_dir) = std::env::var_os("ARDUINO_DIRECTORIES_DATA") {
+        if !override_dir.is_empty() {
+            return Some(PathBuf::from(override_dir));
+        }
+    }
+    if let Some(bundled) = find_bundled_arduino_data_dir() {
+        return Some(bundled);
+    }
+    default_user_arduino_data_dir()
+}
+
+/// Configures environment variables (and Windows CREATE_NO_WINDOW) on an `arduino-cli`
+/// command so it uses the resolved data directory without flashing any console window.
+pub fn configure_arduino_env(cmd: &mut Command) {
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    configure_python_env(cmd);
+    if let Some(data_dir) = arduino_data_dir() {
+        cmd.env("ARDUINO_DIRECTORIES_DATA", &data_dir);
+        if std::env::var_os("ARDUINO_DIRECTORIES_DOWNLOADS").is_none() {
+            if let Some(bundled) = find_bundled_arduino_data_dir() {
+                if bundled == data_dir {
+                    if let Some(user_dir) = default_user_arduino_data_dir() {
+                        cmd.env("ARDUINO_DIRECTORIES_DOWNLOADS", user_dir.join("staging"));
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -218,9 +391,18 @@ impl ArduinoCLIService {
         };
 
         info!("Arduino CLI binary resolved to: {:?}", binary_path);
+        if let Some(bundled) = find_bundled_arduino_data_dir() {
+            info!("Arduino offline toolchains detected at: {:?}", bundled);
+        } else if let Some(data_dir) = arduino_data_dir() {
+            info!("Arduino data directory: {:?}", data_dir);
+        }
         Self {
             binary_path,
         }
+    }
+
+    pub fn configure_command(&self, cmd: &mut Command) {
+        configure_arduino_env(cmd);
     }
 
     pub fn find_arduino_cli() -> PathBuf {
@@ -259,10 +441,15 @@ impl ArduinoCLIService {
         let path_finder = "where.exe";
         #[cfg(not(windows))]
         let path_finder = "which";
-        if let Ok(output) = std::process::Command::new(path_finder)
-            .arg("arduino-cli")
-            .output()
+        let mut finder_cmd = std::process::Command::new(path_finder);
+        finder_cmd.arg("arduino-cli");
+        #[cfg(windows)]
         {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x08000000;
+            finder_cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        if let Ok(output) = finder_cmd.output() {
             if output.status.success() {
                 let stdout = String::from_utf8_lossy(&output.stdout);
                 if let Some(line) = stdout.lines().next() {
@@ -309,8 +496,9 @@ impl ArduinoCLIService {
     }
 
     pub async fn check_available(&self) -> bool {
-        Command::new(&self.binary_path)
-            .arg("version")
+        let mut cmd = Command::new(&self.binary_path);
+        self.configure_command(&mut cmd);
+        cmd.arg("version")
             .output()
             .await
             .map(|o| o.status.success())
@@ -440,7 +628,7 @@ impl ArduinoCLIService {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
-        configure_python_env(cmd);
+        configure_arduino_env(cmd);
 
         let mut child = cmd
             .spawn()
@@ -513,22 +701,50 @@ impl ArduinoCLIService {
             .unwrap_or("sketch")
             .to_string();
 
-        let temp_dir = tempfile::tempdir().map_err(|e| format!("Failed to create tempdir: {e}"))?;
-        let sketch_dir = temp_dir.path().join(&sketch_stem);
-        tokio::fs::create_dir_all(&sketch_dir)
-            .await
-            .map_err(|e| format!("Failed to create sketch dir: {e}"))?;
-
-        let output_dir = temp_dir.path().join("build");
-        tokio::fs::create_dir_all(&output_dir)
-            .await
-            .map_err(|e| format!("Failed to create build dir: {e}"))?;
-
         let is_esp32 = board_fqbn.starts_with("esp32:") || board_fqbn.contains("esp32");
         let is_esp32_s3_or_c3 = board_fqbn.contains("esp32s3") || board_fqbn.contains("esp32c3");
         let needs_builtin_led_def = is_esp32 && !is_esp32_s3_or_c3;
         let is_rp2040 = board_fqbn.starts_with("rp2040:") || board_fqbn.contains("rp2040") || board_fqbn.contains("pico");
         let is_stm32 = board_fqbn.starts_with("STMicroelectronics:") || board_fqbn.contains("stm32");
+        let effective_fqbn = effective_board_fqbn(board_fqbn);
+
+        let temp_dir = tempfile::tempdir().map_err(|e| format!("Failed to create tempdir: {e}"))?;
+        let output_dir = temp_dir.path().join("build");
+        tokio::fs::create_dir_all(&output_dir)
+            .await
+            .map_err(|e| format!("Failed to create build dir: {e}"))?;
+
+        // Use a stable sketch_dir + --build-path per (effective_fqbn, sketch_stem) when available
+        // so arduino-cli keeps sketchLocation constant and reuses core/core.a across edits.
+        let slot_key = format!(
+            "{}__{}",
+            sanitize_cache_token(&effective_fqbn),
+            sanitize_cache_token(&sketch_stem)
+        );
+        let slot_mutex = lock_for_build_slot(&slot_key);
+        let _build_path_guard = slot_mutex.try_lock().ok();
+        let (sketch_dir, persistent_bp) = if _build_path_guard.is_some() {
+            if let Some((bp, stable_sketch)) = persistent_build_paths(&effective_fqbn, &sketch_stem) {
+                let _ = tokio::fs::remove_dir_all(&stable_sketch).await;
+                tokio::fs::create_dir_all(&stable_sketch)
+                    .await
+                    .map_err(|e| format!("Failed to prepare stable sketch dir: {e}"))?;
+                let _ = tokio::fs::remove_dir_all(bp.join("sketch")).await;
+                (stable_sketch, Some(bp))
+            } else {
+                let fallback = temp_dir.path().join(&sketch_stem);
+                tokio::fs::create_dir_all(&fallback)
+                    .await
+                    .map_err(|e| format!("Failed to create sketch dir: {e}"))?;
+                (fallback, None)
+            }
+        } else {
+            let fallback = temp_dir.path().join(&sketch_stem);
+            tokio::fs::create_dir_all(&fallback)
+                .await
+                .map_err(|e| format!("Failed to create sketch dir: {e}"))?;
+            (fallback, None)
+        };
 
         let wifi_cfg = super::wifi_config::WiFiConfig::load();
         let re_wifi = regex::Regex::new(r#"WiFi\.begin\s*\([^)]*\)"#)
@@ -816,12 +1032,6 @@ extern "C" void initVariant() {}
                 .map_err(|e| format!("Failed to write mcu_maker_wdt_shim.cpp: {e}"))?;
         }
 
-        let mut effective_fqbn = board_fqbn.to_string();
-        let no_flashmode = board_fqbn.contains("lolin32-lite");
-        if is_esp32 && !no_flashmode && !effective_fqbn.contains("FlashMode") {
-            effective_fqbn = format!("{}:FlashMode=dio", effective_fqbn);
-        }
-
         let config_file = arduino_data_dir().map(|d| d.join("arduino-cli.yaml"));
 
         let mut cmd = Command::new(&self.binary_path);
@@ -851,14 +1061,23 @@ extern "C" void initVariant() {}
                 .arg("compiler.c.elf.extra_flags=-Wl,--allow-multiple-definition");
         }
 
+        #[cfg(windows)]
+        if board_fqbn.starts_with("ATTinyCore:") {
+            // ATTinyCore's Windows presavehex hooks invoke `cmd /C "..." > "..."` which fails
+            // when paths contain spaces (e.g. Program Files or user profiles with spaces) and
+            // only generate an unused .lst disassembly file.
+            cmd.arg("--build-property")
+                .arg("recipe.hooks.savehex.presavehex.1.pattern.windows=");
+            cmd.arg("--build-property")
+                .arg("recipe.hooks.savehex.presavehex.3.pattern.windows=");
+            cmd.arg("--build-property")
+                .arg("recipe.hooks.savehex.presavehex.4.pattern.windows=");
+        }
+
         cmd.arg("--jobs")
             .arg("0");
-        let build_path_guard = global_build_path_lock().try_lock();
-        if build_path_guard.is_ok() {
-            if let Some(bp) = persistent_build_path(&effective_fqbn, &sketch_stem) {
-                let _ = tokio::fs::remove_dir_all(bp.join("sketch")).await;
-                cmd.arg("--build-path").arg(bp);
-            }
+        if let Some(ref bp) = persistent_bp {
+            cmd.arg("--build-path").arg(bp);
         }
 
         cmd.arg("--output-dir")
@@ -1201,7 +1420,9 @@ extern "C" void initVariant() {}
     }
 
     pub async fn search_libraries(&self, q: &str) -> Result<serde_json::Value, String> {
-        let output = Command::new(&self.binary_path)
+        let mut cmd = Command::new(&self.binary_path);
+        self.configure_command(&mut cmd);
+        let output = cmd
             .arg("lib")
             .arg("search")
             .arg(q)
@@ -1221,7 +1442,9 @@ extern "C" void initVariant() {}
     }
 
     pub async fn install_library(&self, name_or_spec: &str) -> Result<String, String> {
-        let output = Command::new(&self.binary_path)
+        let mut cmd = Command::new(&self.binary_path);
+        self.configure_command(&mut cmd);
+        let output = cmd
             .arg("lib")
             .arg("install")
             .arg(name_or_spec)
@@ -1237,7 +1460,9 @@ extern "C" void initVariant() {}
     }
 
     pub async fn uninstall_library(&self, name: &str) -> Result<String, String> {
-        let output = Command::new(&self.binary_path)
+        let mut cmd = Command::new(&self.binary_path);
+        self.configure_command(&mut cmd);
+        let output = cmd
             .arg("lib")
             .arg("uninstall")
             .arg(name)
@@ -1253,7 +1478,9 @@ extern "C" void initVariant() {}
     }
 
     pub async fn list_libraries(&self) -> Result<serde_json::Value, String> {
-        let output = Command::new(&self.binary_path)
+        let mut cmd = Command::new(&self.binary_path);
+        self.configure_command(&mut cmd);
+        let output = cmd
             .arg("lib")
             .arg("list")
             .arg("--format")
@@ -1322,8 +1549,19 @@ mod tests {
         assert!(sanitize_relative_sketch_path(r"C:\evil.ino").is_err());
     }
 
+    #[test]
+    fn test_has_installed_packages_detection() {
+        let tmp = tempfile::tempdir().unwrap();
+        assert!(!has_installed_packages(tmp.path()));
+        std::fs::create_dir_all(tmp.path().join("packages")).unwrap();
+        assert!(!has_installed_packages(tmp.path()));
+        std::fs::create_dir_all(tmp.path().join("packages").join("arduino")).unwrap();
+        assert!(has_installed_packages(tmp.path()));
+    }
+
     async fn installed_cores(service: &ArduinoCLIService) -> String {
         let mut cmd = Command::new(&service.binary_path);
+        service.configure_command(&mut cmd);
         cmd.arg("core").arg("list");
         if let Some(dir) = arduino_data_dir() {
             let cf = dir.join("arduino-cli.yaml");

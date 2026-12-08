@@ -80,6 +80,7 @@ pub async fn handle_flash_upload(
         .map_err(|e| json_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
 
     let (tx, rx) = tokio::sync::mpsc::channel::<Result<Event, Infallible>>(100);
+    let cli_service = cli.clone();
     let cli_bin = cli.binary_path.clone();
 
     tokio::spawn(async move {
@@ -94,7 +95,9 @@ pub async fn handle_flash_upload(
             }).to_string())))
             .await;
 
-        let mut child = match Command::new(&cli_bin)
+        let mut upload_cmd = Command::new(&cli_bin);
+        cli_service.configure_command(&mut upload_cmd);
+        let mut child = match upload_cmd
             .arg("upload")
             .arg("-p")
             .arg(&port)

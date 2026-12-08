@@ -1,4 +1,5 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::path::PathBuf;
 use eframe::egui::{self, Align, Button, Color32, Layout, Margin, RichText, Rounding, ScrollArea, Stroke};
 
@@ -83,6 +84,91 @@ fn bg_post_json<T: serde::Serialize + Send + 'static>(url: String, body: Option<
     });
 }
 
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct WarmupBoardItem {
+    pub name: String,
+    pub fqbn: String,
+    pub status: String,
+    pub elapsed_secs: Option<f32>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct WarmupStatus {
+    pub state: String,
+    pub completed: usize,
+    pub failed: usize,
+    pub total: usize,
+    pub progress: f32,
+    pub current_board: Option<String>,
+    pub elapsed_secs: f32,
+    pub needs_warmup: bool,
+    pub boards: Vec<WarmupBoardItem>,
+}
+
+fn spawn_warmup_poller(
+    process_mgr: Arc<ProcessManager>,
+    warmup_status: Arc<Mutex<Option<WarmupStatus>>>,
+    warmup_screen_open: Arc<AtomicBool>,
+    warmup_auto_checked: Arc<AtomicBool>,
+) {
+    std::thread::spawn(move || {
+        let rt = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+            Ok(rt) => rt,
+            Err(_) => return,
+        };
+        rt.block_on(async move {
+            let client = reqwest::Client::builder()
+                .timeout(std::time::Duration::from_secs(3))
+                .build()
+                .unwrap_or_else(|_| reqwest::Client::new());
+
+            loop {
+                let port = *process_mgr
+                    .server_port
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                let status_url = format!("http://127.0.0.1:{}/api/warmup/status", port);
+
+                let mut sleep_ms = 600u64;
+                if let Ok(resp) = client.get(&status_url).send().await {
+                    if let Ok(mut st) = resp.json::<WarmupStatus>().await {
+                        // On very first contact after launch, if boards aren't precompiled yet,
+                        // automatically start warmup and open the first-launch loading screen.
+                        if !warmup_auto_checked.swap(true, Ordering::SeqCst) {
+                            if st.needs_warmup && st.state == "idle" {
+                                process_mgr.add_log(
+                                    "INFO",
+                                    "Primer arranque detectado: iniciando precompilación de las 9 tarjetas para aceleración de compilaciones...",
+                                );
+                                warmup_screen_open.store(true, Ordering::SeqCst);
+                                let start_url = format!("http://127.0.0.1:{}/api/warmup/start", port);
+                                if let Ok(sr) = client
+                                    .post(&start_url)
+                                    .json(&serde_json::json!({ "force": false }))
+                                    .send()
+                                    .await
+                                {
+                                    if let Ok(started_st) = sr.json::<WarmupStatus>().await {
+                                        st = started_st;
+                                    }
+                                }
+                            } else if st.state == "running" {
+                                warmup_screen_open.store(true, Ordering::SeqCst);
+                            }
+                        }
+
+                        sleep_ms = if st.state == "running" { 450 } else { 3000 };
+                        *warmup_status.lock().unwrap_or_else(|e| e.into_inner()) = Some(st);
+                    }
+                }
+
+                tokio::time::sleep(std::time::Duration::from_millis(sleep_ms)).await;
+            }
+        });
+    });
+}
+
 pub struct LauncherApp {
     pub process_mgr: Arc<ProcessManager>,
     pub local_ip: String,
@@ -93,6 +179,8 @@ pub struct LauncherApp {
     pub wifi_password: String,
     pub wifi_universal: bool,
     pub wifi_status_msg: Option<String>,
+    pub warmup_status: Arc<Mutex<Option<WarmupStatus>>>,
+    pub warmup_screen_open: Arc<AtomicBool>,
 }
 
 #[derive(PartialEq, Clone, Copy)]
@@ -162,6 +250,16 @@ impl LauncherApp {
         // Auto start server
         mgr.start_server();
 
+        let warmup_status: Arc<Mutex<Option<WarmupStatus>>> = Arc::new(Mutex::new(None));
+        let warmup_screen_open = Arc::new(AtomicBool::new(false));
+        let warmup_auto_checked = Arc::new(AtomicBool::new(false));
+        spawn_warmup_poller(
+            mgr.clone(),
+            warmup_status.clone(),
+            warmup_screen_open.clone(),
+            warmup_auto_checked,
+        );
+
         Self {
             process_mgr: mgr,
             local_ip,
@@ -172,7 +270,26 @@ impl LauncherApp {
             wifi_password: wifi_cfg.password,
             wifi_universal: wifi_cfg.universal_redirect,
             wifi_status_msg: None,
+            warmup_status,
+            warmup_screen_open,
         }
+    }
+
+    pub fn trigger_warmup(&self, force: bool) {
+        self.warmup_screen_open.store(true, Ordering::SeqCst);
+        let port = self.server_port;
+        bg_post_json(
+            format!("http://127.0.0.1:{}/api/warmup/start", port),
+            Some(serde_json::json!({ "force": force })),
+        );
+        self.process_mgr.add_log("INFO", "Iniciando precompilación de las 9 tarjetas...");
+    }
+
+    pub fn cancel_warmup(&self) {
+        self.warmup_screen_open.store(false, Ordering::SeqCst);
+        let port = self.server_port;
+        bg_post_json::<()>(format!("http://127.0.0.1:{}/api/warmup/cancel", port), None);
+        self.process_mgr.add_log("WARN", "Precompilación inicial omitida por el usuario.");
     }
 
     pub fn save_wifi_settings(&mut self) {
@@ -398,6 +515,11 @@ impl eframe::App for LauncherApp {
 
         // ── Central Panel ────────────────────────────────────────────────────
         egui::CentralPanel::default().show(ctx, |ui| {
+            if self.warmup_screen_open.load(Ordering::SeqCst) {
+                self.render_warmup_screen(ui);
+                return;
+            }
+
             ui.add_space(8.0);
 
             // Modern Segmented Tabs Bar
@@ -442,13 +564,286 @@ impl eframe::App for LauncherApp {
         });
 
         // Request repaint for smooth state updates
-        ctx.request_repaint_after(std::time::Duration::from_millis(500));
+        let repaint_ms = if self.warmup_screen_open.load(Ordering::SeqCst) {
+            250
+        } else {
+            500
+        };
+        ctx.request_repaint_after(std::time::Duration::from_millis(repaint_ms));
     }
 }
 
 impl LauncherApp {
+    fn render_warmup_screen(&mut self, ui: &mut egui::Ui) {
+        let snapshot = self
+            .warmup_status
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+
+        ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.add_space(8.0);
+                card_frame().show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+
+                    let (state, completed, failed, total, progress, current_board, elapsed_secs, boards) =
+                        match snapshot {
+                            Some(ref s) => (
+                                s.state.as_str(),
+                                s.completed,
+                                s.failed,
+                                s.total,
+                                s.progress,
+                                s.current_board.as_deref(),
+                                s.elapsed_secs,
+                                s.boards.as_slice(),
+                            ),
+                            None => ("running", 0, 0, 9, 0.0, Some("Inicializando motor..."), 0.0, &[][..]),
+                        };
+
+                    let is_running = state == "running";
+                    let is_done = state == "done";
+
+                    ui.horizontal(|ui| {
+                        render_icon_badge(
+                            ui,
+                            if is_done { ICON_CHECK } else { ICON_CHIP },
+                            if is_done { COLOR_GREEN } else { COLOR_CYAN_LIGHT },
+                        );
+                        ui.add_space(14.0);
+                        ui.vertical(|ui| {
+                            ui.horizontal(|ui| {
+                                let title = if is_done {
+                                    "¡Todas las tarjetas están precompiladas y listas!"
+                                } else {
+                                    "Preparando MCU Maker por primera vez..."
+                                };
+                                ui.label(
+                                    RichText::new(title)
+                                        .size(17.0)
+                                        .strong()
+                                        .color(COLOR_TEXT_PRIMARY),
+                                );
+                                if is_running {
+                                    render_pill(
+                                        ui,
+                                        "OPTIMIZANDO",
+                                        COLOR_CYAN_LIGHT,
+                                        Color32::from_rgba_unmultiplied(34, 211, 238, 28),
+                                        Some(Color32::from_rgba_unmultiplied(34, 211, 238, 90)),
+                                    );
+                                } else if is_done && failed == 0 {
+                                    render_pill(
+                                        ui,
+                                        "LISTO",
+                                        COLOR_GREEN,
+                                        Color32::from_rgba_unmultiplied(16, 185, 129, 32),
+                                        Some(Color32::from_rgba_unmultiplied(16, 185, 129, 100)),
+                                    );
+                                }
+                            });
+                            ui.add_space(3.0);
+                            let subtitle = if is_done {
+                                "Los núcleos de compilación quedaron en caché local. Desde ahora tus simulaciones compilarán en pocos segundos."
+                            } else {
+                                "Precompilando los núcleos de las 9 tarjetas para que cada simulación arranque rápido. Esto solo se ejecuta una vez."
+                            };
+                            ui.label(RichText::new(subtitle).size(12.2).color(COLOR_TEXT_MUTED));
+                        });
+                    });
+
+                    ui.add_space(14.0);
+
+                    // Overall progress bar
+                    let bar_color = if is_done && failed == 0 {
+                        COLOR_GREEN
+                    } else {
+                        COLOR_CYAN
+                    };
+                    ui.add(
+                        egui::ProgressBar::new(progress.clamp(0.0, 1.0))
+                            .desired_height(18.0)
+                            .fill(bar_color)
+                            .show_percentage()
+                            .animate(is_running),
+                    );
+
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        let status_line = if let Some(b) = current_board {
+                            format!("Compilando núcleo de: {}  ({}/{} completadas)", b, completed, total)
+                        } else if is_done {
+                            if failed == 0 {
+                                format!("{}/{} tarjetas optimizadas correctamente", completed, total)
+                            } else {
+                                format!("{}/{} tarjetas listas ({} con aviso)", completed, total, failed)
+                            }
+                        } else {
+                            format!("{}/{} tarjetas listas", completed, total)
+                        };
+                        ui.label(RichText::new(status_line).size(12.0).color(COLOR_TEXT_PRIMARY));
+
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            let secs = elapsed_secs as u64;
+                            render_chip(
+                                ui,
+                                &format!("Tiempo: {:02}:{:02}", secs / 60, secs % 60),
+                                COLOR_TEXT_MUTED,
+                            );
+                        });
+                    });
+
+                    ui.add_space(12.0);
+
+                    // Per-board checklist
+                    egui::Frame {
+                        inner_margin: Margin::symmetric(12.0, 10.0),
+                        rounding: Rounding::same(8.0),
+                        fill: Color32::from_rgb(10, 15, 26),
+                        stroke: Stroke::new(1.0_f32, Color32::from_rgb(26, 36, 54)),
+                        ..Default::default()
+                    }
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        for item in boards {
+                            ui.horizontal(|ui| {
+                                let (icon, color, badge_text) = match item.status.as_str() {
+                                    "done" => (ICON_CHECK, COLOR_GREEN, "Lista"),
+                                    "running" => (ICON_RESTART, COLOR_CYAN_LIGHT, "Compilando..."),
+                                    "error" => ("\u{f00d}", COLOR_RED, "Error"),
+                                    "skipped" => ("\u{f051}", COLOR_AMBER, "Omitida"),
+                                    _ => ("\u{f017}", COLOR_TEXT_DIM, "En espera"),
+                                };
+                                ui.label(
+                                    RichText::new(icon)
+                                        .font(egui::FontId::new(12.0, egui::FontFamily::Name("icons".into())))
+                                        .color(color),
+                                );
+                                ui.add_space(4.0);
+                                let name_rich = if item.status == "running" {
+                                    RichText::new(&item.name).size(12.5).strong().color(COLOR_CYAN_LIGHT)
+                                } else if item.status == "done" {
+                                    RichText::new(&item.name).size(12.5).color(COLOR_TEXT_PRIMARY)
+                                } else {
+                                    RichText::new(&item.name).size(12.5).color(COLOR_TEXT_MUTED)
+                                };
+                                ui.label(name_rich);
+
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    let right_text = if let Some(t) = item.elapsed_secs {
+                                        format!("{} ({:.1}s)", badge_text, t)
+                                    } else if let Some(ref err) = item.error {
+                                        let short: String = err.chars().take(48).collect();
+                                        format!("Error: {}", short)
+                                    } else {
+                                        badge_text.to_string()
+                                    };
+                                    ui.label(RichText::new(right_text).size(11.5).color(color));
+                                });
+                            });
+                            ui.add_space(2.0);
+                        }
+                    });
+
+                    ui.add_space(14.0);
+
+                    // Action buttons
+                    ui.horizontal(|ui| {
+                        if is_done {
+                            if ui
+                                .add(
+                                    Button::new(
+                                        RichText::new(format!("{}  Abrir Simulador Ahora", ICON_PLAY))
+                                            .color(Color32::from_rgb(11, 15, 25))
+                                            .size(12.5)
+                                            .strong(),
+                                    )
+                                    .fill(COLOR_CYAN),
+                                )
+                                .clicked()
+                            {
+                                self.warmup_screen_open.store(false, Ordering::SeqCst);
+                                let _ = open::that(format!("http://localhost:{}", self.server_port));
+                            }
+                            if ui
+                                .add(Button::new(RichText::new("Ir al Panel Principal").size(12.0)))
+                                .clicked()
+                            {
+                                self.warmup_screen_open.store(false, Ordering::SeqCst);
+                            }
+                        } else {
+                            if ui
+                                .add(
+                                    Button::new(
+                                        RichText::new(format!("{}  Continuar en 2º Plano", ICON_ROCKET))
+                                            .color(Color32::from_rgb(11, 15, 25))
+                                            .size(12.0)
+                                            .strong(),
+                                    )
+                                    .fill(COLOR_CYAN),
+                                )
+                                .clicked()
+                            {
+                                self.warmup_screen_open.store(false, Ordering::SeqCst);
+                            }
+                            if ui
+                                .add(Button::new(RichText::new("Omitir por ahora").size(12.0)))
+                                .clicked()
+                            {
+                                self.cancel_warmup();
+                            }
+                        }
+                    });
+                });
+            });
+    }
+
     fn render_cards(&mut self, ui: &mut egui::Ui) {
         let is_running = self.process_mgr.is_server_running();
+        let warmup_snap = self
+            .warmup_status
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+
+        // Compact background warmup banner if user chose to continue in background
+        if let Some(ref ws) = warmup_snap {
+            if ws.state == "running" {
+                card_frame().show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        let board_lbl = ws
+                            .current_board
+                            .as_deref()
+                            .unwrap_or("tarjetas");
+                        ui.label(
+                            RichText::new(format!(
+                                "{}  Precompilando en 2º plano: {} ({}/{})",
+                                ICON_CHIP, board_lbl, ws.completed, ws.total
+                            ))
+                            .size(12.2)
+                            .strong()
+                            .color(COLOR_CYAN_LIGHT),
+                        );
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if ui.add(Button::new(RichText::new("Ver Progreso").size(11.5))).clicked() {
+                                self.warmup_screen_open.store(true, Ordering::SeqCst);
+                            }
+                        });
+                    });
+                    ui.add_space(6.0);
+                    ui.add(
+                        egui::ProgressBar::new(ws.progress.clamp(0.0, 1.0))
+                            .desired_height(10.0)
+                            .fill(COLOR_CYAN)
+                            .animate(true),
+                    );
+                });
+                ui.add_space(10.0);
+            }
+        }
 
         // ── Card 1: MCU Maker Studio ─────────────────────────────────────────
         card_frame().show(ui, |ui| {
@@ -480,6 +875,33 @@ impl LauncherApp {
             ui.horizontal(|ui| {
                 if ui.add(Button::new(RichText::new(format!("{}  Abrir Simulador en Navegador", ICON_PLAY)).color(Color32::from_rgb(11, 15, 25)).size(12.0).strong()).fill(COLOR_CYAN)).clicked() {
                     let _ = open::that(format!("http://localhost:{}", self.server_port));
+                }
+
+                if let Some(ref ws) = warmup_snap {
+                    if ws.state == "done" && ws.failed == 0 {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            render_pill(
+                                ui,
+                                &format!("{}  {}/{} TARJETAS OPTIMIZADAS", ICON_CHECK, ws.completed, ws.total),
+                                COLOR_GREEN,
+                                Color32::from_rgba_unmultiplied(16, 185, 129, 28),
+                                Some(Color32::from_rgba_unmultiplied(16, 185, 129, 95)),
+                            );
+                        });
+                    } else if ws.state != "running" && ws.needs_warmup {
+                        if ui
+                            .add(Button::new(
+                                RichText::new(format!(
+                                    "{}  Precompilar Tarjetas ({}/{})",
+                                    ICON_BOLT, ws.completed, ws.total
+                                ))
+                                .size(12.0),
+                            ))
+                            .clicked()
+                        {
+                            self.trigger_warmup(false);
+                        }
+                    }
                 }
             });
         });
@@ -730,6 +1152,9 @@ impl LauncherApp {
                         bg_post_json::<()>(format!("http://localhost:{}/api/cache/clear", port), None);
                         self.wifi_status_msg = Some(format!("{}  Caché purgada correctamente", ICON_CHECK));
                         self.process_mgr.add_log("INFO", "Caché de compilación purgada manualmente.");
+                    }
+                    if ui.add(Button::new(RichText::new(format!("{}  Precompilar 9 Tarjetas", ICON_CHIP)).size(12.0))).clicked() {
+                        self.trigger_warmup(false);
                     }
                     if let Some(ref msg) = self.wifi_status_msg {
                         ui.label(RichText::new(msg).color(COLOR_GREEN).size(12.0).strong());

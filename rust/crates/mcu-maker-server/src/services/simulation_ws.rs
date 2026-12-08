@@ -98,8 +98,11 @@ const QEMU_RISCV_LIB: &str = if cfg!(windows) { "libqemu-riscv32.dll" } else { "
 fn kill_process_tree(pid: u32) {
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
         let _ = std::process::Command::new("taskkill")
             .args(["/F", "/T", "/PID", &pid.to_string()])
+            .creation_flags(CREATE_NO_WINDOW)
             .output();
     }
     #[cfg(not(windows))]
@@ -278,6 +281,12 @@ async fn spawn_worker_instance(
 
     info!("Launching 100% native Rust ESP32 worker: bin={:?}, machine={}, lib={:?}", worker_bin, machine, lib_path);
     let mut cmd = Command::new(worker_bin);
+
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
 
     #[cfg(unix)]
     {
