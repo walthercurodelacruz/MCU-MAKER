@@ -36,6 +36,10 @@ use services::{
     },
     micropython_libs::{handle_mpy_fetch, handle_mpy_search, MicroPythonLibsService},
     news::handle_news_feed,
+    serial_bridge::{
+        handle_bridge_ports, handle_bridge_start, handle_bridge_status, handle_bridge_stop,
+        handle_bridge_ws, SerialBridgeService,
+    },
     simulation_ws::{handle_simulation_ws, SimulationWsManager},
     warmup::{handle_warmup_cancel, handle_warmup_start, handle_warmup_status, WarmupService},
     wifi_config::{handle_get_wifi_config, handle_update_wifi_config, WiFiConfigService},
@@ -92,6 +96,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let compile_chip = Arc::new(ChipCompileService::new());
     let gateway = Arc::new(IoTGatewayService::with_port(config.port));
     let mpy_libs = Arc::new(MicroPythonLibsService::new());
+    let serial_bridge = Arc::new(SerialBridgeService::new());
     let simulation_ws = Arc::new(SimulationWsManager::new(gateway.clone()));
     let warmup = Arc::new(WarmupService::new(arduino_cli.clone()));
     let wifi_config = Arc::new(WiFiConfigService::new());
@@ -160,6 +165,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/news/feed", get(handle_news_feed))
         // Hardware Flash
         .route("/api/flash/upload", post(handle_flash_upload).with_state(arduino_cli.clone()))
+        // Virtual USB / COM Bridge Mode (Arduino IDE <-> Simulated Board)
+        .route("/api/serial-bridge/ports", get(handle_bridge_ports))
+        .route("/api/serial-bridge/status", get(handle_bridge_status).with_state(serial_bridge.clone()))
+        .route("/api/serial-bridge/start", post(handle_bridge_start).with_state(serial_bridge.clone()))
+        .route("/api/serial-bridge/stop", post(handle_bridge_stop).with_state(serial_bridge.clone()))
+        .route("/api/serial-bridge/ws/:board_id", get(handle_bridge_ws).with_state(serial_bridge.clone()))
         // Simulation WebSocket
         .route("/api/simulation/ws/:client_id", get(handle_simulation_ws).with_state(simulation_ws.clone()))
         .route("/simulation/ws/:client_id", get(handle_simulation_ws).with_state(simulation_ws.clone()))
