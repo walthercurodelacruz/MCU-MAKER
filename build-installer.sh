@@ -56,6 +56,14 @@ if [ ! -x "$CLI_DIR/arduino-cli" ] \
   "$ROOT/scripts/download-qemu-runtime.sh" --skip-cores || echo "[AVISO] No se pudieron descargar todos los componentes prebuilt automáticamente."
 fi
 
+# Cores offline empaquetados (prebuilt/arduino-data): el .deb queda 100% offline
+# al primer uso sin depender del postinst con red. Se genera una sola vez y se
+# reutiliza entre builds (se omite si ya tiene los 4 cores instalados).
+if [ ! -f "$ROOT/prebuilt/arduino-data/arduino-cli.yaml" ]; then
+  echo "--> Generando cores offline prebuilt/arduino-data (solo la primera vez)..."
+  "$ROOT/scripts/prepare-offline-cores.sh" --skip-verify || echo "[AVISO] No se pudieron aprovisionar los cores offline; el paquete usará ~/.arduino15 del usuario (postinst)."
+fi
+
 # ── 4. Ensamblado del árbol del paquete ───────────────────────────────
 echo "[4/5] Ensamblando paquete..."
 rm -rf "$STAGE"
@@ -72,6 +80,11 @@ for b in mcu-maker-launcher mcu-maker-server mcu-maker-worker mcu-maker-ide-brid
   install -m 0755 "rust/target/release/$b" "$APPDIR/$b"
 done
 install -m 0755 "$CLI_DIR/arduino-cli" "$APPDIR/prebuilt/arduino-cli/arduino-cli"
+if [ -d "$ROOT/prebuilt/arduino-data/packages" ]; then
+  echo "--> Incluyendo cores offline empaquetados (prebuilt/arduino-data)..."
+  mkdir -p "$APPDIR/prebuilt/arduino-data"
+  cp -a "$ROOT/prebuilt/arduino-data/." "$APPDIR/prebuilt/arduino-data/"
+fi
 cp -r frontend/dist "$APPDIR/frontend-dist-tmp" && mkdir -p "$APPDIR/frontend" && mv "$APPDIR/frontend-dist-tmp" "$APPDIR/frontend/dist"
 
 if [ -d "sdk" ]; then

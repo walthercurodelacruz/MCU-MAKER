@@ -80,6 +80,20 @@ elif [ -f "prebuilt/arduino-cli/arduino-cli" ]; then
   install -m 0755 "prebuilt/arduino-cli/arduino-cli" "$APPDIR/usr/share/mcu-maker/prebuilt/arduino-cli/arduino-cli"
 fi
 
+# Cores offline empaquetados (prebuilt/arduino-data): AppImage 100% offline al
+# primer uso. El servidor los detecta vía find_bundled_arduino_data_dir() al
+# estar junto a los binarios / en usr/share/mcu-maker/prebuilt. Se genera una
+# sola vez y se reutiliza entre builds.
+if [ ! -f "prebuilt/arduino-data/arduino-cli.yaml" ]; then
+  echo "--> Generando cores offline prebuilt/arduino-data (solo la primera vez)..."
+  "$ROOT/scripts/prepare-offline-cores.sh" --skip-verify || echo "[AVISO] No se pudieron aprovisionar los cores offline; el AppImage descargará los cores en el primer uso."
+fi
+if [ -d "prebuilt/arduino-data/packages" ]; then
+  echo "--> Incluyendo cores offline empaquetados (prebuilt/arduino-data)..."
+  mkdir -p "$APPDIR/usr/share/mcu-maker/prebuilt/arduino-data"
+  cp -a "prebuilt/arduino-data/." "$APPDIR/usr/share/mcu-maker/prebuilt/arduino-data/"
+fi
+
 # Copiar QEMU Runtime (ROMs en raíz y fw/ + librerías .so)
 for rom in prebuilt/qemu_runtime/*.bin; do
   if [ -f "$rom" ]; then
