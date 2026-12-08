@@ -103,6 +103,16 @@ elif compgen -G "prebuilt/qemu_runtime/*.so*" >/dev/null; then
   cp -a prebuilt/qemu_runtime/*.so* "$APPDIR/usr/lib/"
 fi
 
+# Bundle de libudev para enumeración serie rica del Modo Puente (serialport+libudev).
+# Se incluye en usr/lib para que el AppImage funcione también en distros sin libudev
+# en el sistema (patrones antiguos de udev, etc.).
+for udev_lib in libudev.so.1 libudev.so; do
+  src="$(ldconfig -p 2>/dev/null | grep -m1 "$udev_lib " | awk '{print $NF}')" || true
+  if [ -n "${src:-}" ] && [ -f "$src" ]; then
+    install -m 0644 "$src" "$APPDIR/usr/lib/" 2>/dev/null || true
+  fi
+done
+
 # Icono y .desktop
 install -m 0644 frontend/public/android-chrome-512.png "$APPDIR/mcu-maker.png"
 install -m 0644 frontend/public/android-chrome-512.png "$APPDIR/usr/share/icons/hicolor/512x512/apps/mcu-maker.png"

@@ -196,7 +196,7 @@ License:        AGPL-3.0-only
 URL:            https://github.com/walthercurodelacruz/MCU-MAKER
 BuildArch:      $ARCH
 AutoReqProv:    no
-Requires:       glibc, python3, python3-pyserial, libfdt, libgcrypt, zlib, libGL, libX11, libXcursor, libXrandr, libXi, libxkbcommon, libxkbcommon-x11, libwayland-client, xdg-utils
+Requires:       glibc, python3, python3-pyserial, systemd-libs, libfdt, libgcrypt, zlib, libGL, libX11, libXcursor, libXrandr, libXi, libxkbcommon, libxkbcommon-x11, libwayland-client, xdg-utils
 
 %description
 Plataforma abierta de simulación de microcontroladores (Arduino AVR, Raspberry
@@ -241,6 +241,15 @@ YAML
                 fi
             done
         fi
+    fi
+
+    # Aviso: el Modo Puente USB/COM necesita acceso a /dev/ttyUSB* y /dev/ttyACM*,
+    # lo que requiere pertenecer al grupo 'dialout' en Linux.
+    if ! id -nG "\$SUDO_USER" 2>/dev/null | tr ' ' '\n' | grep -qx dialout; then
+        echo "[MCU Maker] AVISO: el usuario '\$SUDO_USER' no está en el grupo 'dialout'."
+        echo "[MCU Maker] Para usar el Modo Puente USB/COM con hardware real ejecuta:"
+        echo "[MCU Maker]     sudo usermod -aG dialout \$SUDO_USER"
+        echo "[MCU Maker] (cierra sesión y vuelve a entrar para que surta efecto)"
     fi
 fi
 exit 0

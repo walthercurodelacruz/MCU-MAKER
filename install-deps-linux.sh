@@ -23,6 +23,7 @@ if command -v apt-get >/dev/null 2>&1; then
   sudo apt-get install -y \
     build-essential pkg-config libssl-dev dpkg-dev rpm curl tar xz-utils \
     python3 python3-serial \
+    libudev-dev \
     libfdt1 libgcrypt20 zlib1g libgl1 libx11-6 libxcursor1 libxrandr2 libxi6 \
     libxkbcommon0 libxkbcommon-x11-0 libwayland-client0 xdg-utils \
     nodejs npm
@@ -31,6 +32,7 @@ elif command -v dnf >/dev/null 2>&1; then
   sudo dnf install -y \
     gcc gcc-c++ make pkgconf-pkg-config openssl-devel rpm-build dpkg curl tar xz \
     python3 python3-pyserial \
+    systemd-udev-devel \
     libfdt libgcrypt zlib mesa-libGL libX11 libXcursor libXrandr libXi \
     libxkbcommon libxkbcommon-x11 libwayland-client xdg-utils \
     nodejs npm
@@ -39,6 +41,7 @@ elif command -v zypper >/dev/null 2>&1; then
   sudo zypper install -y \
     gcc gcc-c++ make pkg-config libopenssl-devel rpm-build dpkg curl tar xz \
     python3 python3-pyserial \
+    libudev-devel \
     libfdt1 libgcrypt20 libz1 Mesa-libGL1 libX11-6 libXcursor1 libXrandr2 libXi6 \
     libxkbcommon0 libxkbcommon-x11-0 libwayland-client0 xdg-utils \
     nodejs npm
@@ -101,3 +104,4 @@ echo "     ./scripts/download-qemu-runtime.sh"
 echo "     ./scripts/qa-local.sh --install --include-ignored"
 echo "     ./build-installer.sh   # Genera paquete .deb"
 echo "     ./build-rpm.sh         # Genera paquete .rpm"
+

@@ -188,7 +188,7 @@ Section: devel
 Priority: optional
 Architecture: $ARCH
 Maintainer: Walther Curo De La Cruz <curo.walther@gmail.com>
-Depends: libc6 (>= 2.35), python3, python3-serial, libfdt1, libgcrypt20, zlib1g, libgl1, libx11-6, libxcursor1, libxrandr2, libxi6, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, xdg-utils
+Depends: libc6 (>= 2.35), python3, python3-serial, libudev1, libfdt1, libgcrypt20, zlib1g, libgl1, libx11-6, libxcursor1, libxrandr2, libxi6, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, xdg-utils
 Homepage: https://github.com/walthercurodelacruz/MCU-MAKER
 Description: MCU Maker - simulador de microcontroladores y circuitos
  Plataforma abierta de simulación de microcontroladores (Arduino AVR, Raspberry
@@ -240,6 +240,15 @@ YAML
 
 if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
     provision_user_cores "$SUDO_USER"
+
+    # Aviso: el Modo Puente USB/COM necesita acceso a /dev/ttyUSB* y /dev/ttyACM*,
+    # lo que requiere pertenecer al grupo 'dialout' en Linux.
+    if ! id -nG "$SUDO_USER" 2>/dev/null | tr ' ' '\n' | grep -qx dialout; then
+        echo "[MCU Maker] AVISO: el usuario '$SUDO_USER' no está en el grupo 'dialout'."
+        echo "[MCU Maker] Para usar el Modo Puente USB/COM con hardware real ejecuta:"
+        echo "[MCU Maker]     sudo usermod -aG dialout $SUDO_USER"
+        echo "[MCU Maker] (cierra sesión y vuelve a entrar para que surta efecto)"
+    fi
 fi
 
 exit 0
