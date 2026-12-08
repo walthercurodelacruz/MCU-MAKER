@@ -3,6 +3,7 @@ members = [
     "crates/mcu-maker-server",
     "crates/mcu-maker-launcher",
     "crates/mcu-maker-worker",
+    "crates/mcu-maker-ide-bridge",
 ]
 resolver = "2"
 

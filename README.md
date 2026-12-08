@@ -2,12 +2,12 @@
 
 <p align="center">
   <strong>Simulador y emulador interactivo de electrónica y microcontroladores de código abierto (Desktop + Web)</strong><br />
-  <strong>MCU Maker v1.2.0 — Suite con Arquitectura Híbrida y Backend 100% en Rust</strong><br />
+  <strong>MCU Maker v1.3.0 — Suite con Arquitectura Híbrida y Backend 100% en Rust</strong><br />
   <strong>Desarrollador Principal: Walther Curo De La Cruz</strong>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-1.2.0-10B981?style=for-the-badge&logo=semanticrelease&logoColor=white" alt="Version 1.2.0" />
+  <img src="https://img.shields.io/badge/Version-1.3.0-10B981?style=for-the-badge&logo=semanticrelease&logoColor=white" alt="Version 1.3.0" />
   <img src="https://img.shields.io/badge/Desarrollador-Walther%20Curo%20De%20La%20Cruz-06B6D4?style=for-the-badge&logo=github&logoColor=white" alt="Desarrollador: Walther Curo De La Cruz" />
   <img src="https://img.shields.io/badge/License-GNU%20AGPLv3-2563EB?style=for-the-badge&logo=gnu&logoColor=white" alt="License: GNU AGPLv3" />
 </p>
@@ -78,10 +78,12 @@ Como parte de los estándares de aseguramiento de calidad (QA), el alcance de so
 
 - ![Linux](https://img.shields.io/badge/Linux%20x86__64-Supported-E95420?style=flat-square&logo=linux&logoColor=white) **Linux x86_64:**
   - **Sistemas objetivo:** Ubuntu 24.04 LTS (Noble Numbat), Debian 12 (Bookworm) y derivados (`.deb`), así como Fedora 39+, RHEL 9+, Rocky/AlmaLinux y openSUSE (`.rpm`) y paquete universal `.AppImage`.
-  - **Formato de distribución:** Paquete nativo Debian (`dist-installer/mcu-maker_1.2.0_amd64.deb`), paquete nativo RPM (`dist-installer/mcu-maker-1.2.0-1.x86_64.rpm`) y portable (`dist-installer/MCU-Maker-1.2.0-x86_64.AppImage`), integrando binarios nativos en `/opt/mcu-maker/`, acceso directo `.desktop` y lanzador `/usr/bin/mcu-maker`.
+  - **Formato de distribución:** Paquete nativo Debian (`dist-installer/mcu-maker_1.3.0_amd64.deb`), paquete nativo RPM (`dist-installer/mcu-maker-1.3.0-1.x86_64.rpm`) y portable (`dist-installer/MCU-Maker-1.3.0-x86_64.AppImage`), integrando binarios nativos en `/opt/mcu-maker/`, acceso directo `.desktop` y lanzador `/usr/bin/mcu-maker`.
   - **Librerías dinámicas:** QEMU runtime precompilado en formato ELF de 64 bits (`libqemu-xtensa.so`, `libqemu-riscv32.so`) y binarios ROM oficiales (`esp32-v3-rom.bin`, `esp32-v3-rom-app.bin`, `esp32c3-rom.bin`, `esp32s3_rev0_rom.bin`).
 - ![Windows](https://img.shields.io/badge/Windows%2010%2F11%20x64-Supported-0078D4?style=flat-square&logo=windows11&logoColor=white) **Windows 10 / Windows 11 (64-bit):**
-  - **Formato de distribución:** Instalador ejecutable oficial (`dist-installer/MCU-Maker-Setup-v1.2.0.exe`) y ejecución portable en un clic (`start-launcher.bat`).
+  - **Integración nativa con Arduino IDE 2.x (0 drivers):** El binario `mcu-maker-ide-bridge` (100 % Rust, sin drivers de kernel; compatible con Windows 11 HVCI y Linux) usa la arquitectura oficial *Pluggable Discovery / Pluggable Monitor* de Arduino CLI: al activar el Modo Puente en una placa (Uno, Nano, Mega, ESP32, S3, C3), esta aparece en *Herramientas → Puerto* como `mcumaker://<placa>`; **Subir** carga el firmware directamente en el simulador y el **Monitor Serie / Serial Plotter** funcionan en ambos sentidos. Requiere tener instalados en el IDE los cores *Arduino AVR Boards* y/o *esp32*; MCU Maker registra la integración sin permisos de administrador (`platform.local.txt`).
+- **Modo Puente USB / COM para Arduino IDE (herramientas de terceros):** Permite conectar Arduino IDE (o PlatformIO) directamente a las placas simuladas **Arduino Uno, Nano, Mega 2560, ESP32, ESP32-S3 y ESP32-C3** mediante puerto COM virtual en Windows (p. ej. *HHD Free Virtual Serial Ports* / *com0com*), PTY nativo en Linux o puente TCP/RFC2217 sin drivers, emulando los bootloaders STK500v1, STK500v2 y ESP-SLIP (`esptool`) más Monitor Serie bidireccional.
+- **Formato de distribución:** Instalador ejecutable oficial Full Offline x64 (`dist-installer/MCU-Maker-Setup-v1.3.0-Full-Offline.exe`, con todos los compiladores de las 9 placas integrados, ejecución silenciosa sin ventanas CMD y precompilación asistida en el primer arranque; edición ligera opcional con `build-installer.bat --lite`) y ejecución portable en un clic (`start-launcher.bat`).
   - **Librerías dinámicas:** QEMU runtime precompilado en formato PE/DLL de 64 bits (`libqemu-xtensa.dll`, `libqemu-riscv32.dll`) y ROMs colocadas junto a las DLLs para resolución directa `-L`.
 - ![Web](https://img.shields.io/badge/Web%20Browser-WASM%20%2B%20WebSockets-4285F4?style=flat-square&logo=googlechrome&logoColor=white) **Web / Navegador Moderno:**
   - **Navegadores:** Google Chrome, Microsoft Edge, Mozilla Firefox, Brave, Opera.
@@ -233,11 +235,11 @@ Una vez instalado (`.deb` o `.rpm`), abre **MCU Maker** desde el menú de aplica
 
 ### 2. En Windows 10 / Windows 11 (64-bit) ![Windows](https://img.shields.io/badge/Windows-.exe-0078D4?style=flat-square&logo=windows11&logoColor=white)
 
-#### Opción A: Instalador Asistido (`.exe`)
+#### Opción A: Instalador Asistido Full Offline (`.exe`)
 
-1. Ejecuta el instalador oficial generado por `build-installer.bat` (`dist-installer/MCU-Maker-Setup-v1.2.0.exe`).
+1. Ejecuta `build-installer.bat` para generar el instalador **Full Offline x64** (`dist-installer/MCU-Maker-Setup-v1.3.0-Full-Offline.exe`), que incluye los 4 cores y compiladores para las 9 placas soportadas (Arduino Uno/Nano/Mega, ATtiny85, Raspberry Pi Pico/Pico W y ESP32/S3/C3) + firmwares MicroPython locales. *(Para la edición ligera sin cores embebidos, ejecuta `build-installer.bat --lite`).*
 2. Sigue los pasos del asistente de Inno Setup (compatible sin privilegios de administrador).
-3. Inicia **MCU Maker** desde el acceso directo del Escritorio.
+3. Inicia **MCU Maker** desde el acceso directo del Escritorio: en el primer arranque el lanzador precompilará los núcleos de las 9 placas mostrando el progreso en vivo para que todas las compilaciones posteriores sean rápidas y 100% offline.
 
 #### Opción B: Ejecución Portable
 
@@ -370,4 +372,4 @@ Este proyecto se distribuye bajo los términos de la **[GNU Affero General Publi
   - Emulación de microcontroladores QEMU adaptada del fork de **lcgamboa (PICSimLab)**.
 
 ---
-*MCU Maker Suite v1.2.0 Oficial — Desarrollado por Walther Curo De La Cruz (2026).*
+*MCU Maker Suite v1.3.0 Oficial — Desarrollado por Walther Curo De La Cruz (2026).*

@@ -137,6 +137,11 @@ impl ChipCompileService {
         }
 
         let mut cmd = Command::new(clang);
+        #[cfg(windows)]
+        {
+            const CREATE_NO_WINDOW: u32 = 0x08000000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
         cmd.arg("--target=wasm32-unknown-wasip1")
             .arg("-O2")
             .arg("-nostartfiles")

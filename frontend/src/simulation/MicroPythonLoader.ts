@@ -193,7 +193,8 @@ export async function loadUserFiles(
 
 /**
  * Get the MicroPython UF2 firmware binary.
- * Checks IndexedDB cache first, then tries remote download, then bundled fallback.
+ * Checks IndexedDB cache first, then bundled local firmware (instant offline),
+ * then falls back to remote download only if the bundled asset is unavailable.
  */
 export async function getFirmware(
   variant: FirmwareVariant = 'pico',
@@ -212,62 +213,77 @@ export async function getFirmware(
     // IndexedDB unavailable, continue
   }
 
-  // 2. Try remote download
+  // 2. Try bundled local firmware first (instant & 100% offline)
   try {
-    const response = await fetch(remoteUrl);
+    const response = await fetch(fallbackPath);
     if (response.ok) {
-      const total = Number(response.headers.get('content-length') || 0);
-      const reader = response.body?.getReader();
-
-      if (reader) {
-        const chunks: Uint8Array[] = [];
-        let loaded = 0;
-
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          chunks.push(value);
-          loaded += value.length;
-          onProgress?.(loaded, total);
-        }
-
-        const firmware = new Uint8Array(loaded);
-        let offset = 0;
-        for (const chunk of chunks) {
-          firmware.set(chunk, offset);
-          offset += chunk.length;
-        }
-
-        // Cache for next time
+      const buffer = await response.arrayBuffer();
+      const firmware = new Uint8Array(buffer);
+      const isValidUf2 =
+        firmware.length >= UF2_BLOCK_SIZE &&
+        new DataView(firmware.buffer, firmware.byteOffset, firmware.byteLength).getUint32(0, true) ===
+          UF2_MAGIC_START0;
+      if (isValidUf2) {
         try {
           await idbSet(cacheKey, firmware);
         } catch {
-          // Cache write failure is non-fatal
+          // non-fatal
         }
-
-        console.log(`[MicroPython] Firmware (${variant}) downloaded (${firmware.length} bytes)`);
+        onProgress?.(firmware.length, firmware.length);
+        console.log(
+          `[MicroPython] Firmware (${variant}) loaded from bundled local asset (${firmware.length} bytes)`,
+        );
         return firmware;
       }
     }
   } catch {
-    console.warn('[MicroPython] Remote firmware download failed, trying bundled fallback');
+    console.warn(`[MicroPython] Bundled firmware (${variant}) unavailable, trying remote download`);
   }
 
-  // 3. Fallback to bundled firmware
-  const response = await fetch(fallbackPath);
+  // 3. Fallback to remote download
+  const response = await fetch(remoteUrl);
   if (!response.ok) {
-    throw new Error(`MicroPython firmware (${variant}) not available (remote and bundled both failed)`);
+    throw new Error(`MicroPython firmware (${variant}) not available (bundled and remote both failed)`);
   }
+  const total = Number(response.headers.get('content-length') || 0);
+  const reader = response.body?.getReader();
+
+  if (reader) {
+    const chunks: Uint8Array[] = [];
+    let loaded = 0;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      loaded += value.length;
+      onProgress?.(loaded, total);
+    }
+
+    const firmware = new Uint8Array(loaded);
+    let offset = 0;
+    for (const chunk of chunks) {
+      firmware.set(chunk, offset);
+      offset += chunk.length;
+    }
+
+    try {
+      await idbSet(cacheKey, firmware);
+    } catch {
+      // Cache write failure is non-fatal
+    }
+
+    console.log(`[MicroPython] Firmware (${variant}) downloaded (${firmware.length} bytes)`);
+    return firmware;
+  }
+
   const buffer = await response.arrayBuffer();
   const firmware = new Uint8Array(buffer);
-
-  // Cache for next time
   try {
     await idbSet(cacheKey, firmware);
   } catch {
     // non-fatal
   }
-
-  console.log(`[MicroPython] Firmware (${variant}) loaded from bundled fallback (${firmware.length} bytes)`);
+  console.log(`[MicroPython] Firmware (${variant}) downloaded (${firmware.length} bytes)`);
   return firmware;
 }
