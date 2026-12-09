@@ -84,6 +84,11 @@ if [ -d "$ROOT/prebuilt/arduino-data/packages" ]; then
   echo "--> Incluyendo cores offline empaquetados (prebuilt/arduino-data)..."
   mkdir -p "$APPDIR/prebuilt/arduino-data"
   cp -a "$ROOT/prebuilt/arduino-data/." "$APPDIR/prebuilt/arduino-data/"
+  # Algunos cores (p.ej. ATTinyCore) traen scripts .sh sin permiso de ejecución en su
+  # tarball original; en /opt (root-owned) cualquier hook `chmod +x` durante la
+  # compilación falla con "Operation not permitted". Normalizamos los permisos aquí.
+  find "$APPDIR/prebuilt/arduino-data" -name "*.sh" -exec chmod a+x {} +
+  chmod -R a+rX "$APPDIR/prebuilt/arduino-data"
 fi
 cp -r frontend/dist "$APPDIR/frontend-dist-tmp" && mkdir -p "$APPDIR/frontend" && mv "$APPDIR/frontend-dist-tmp" "$APPDIR/frontend/dist"
 

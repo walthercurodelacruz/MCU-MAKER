@@ -92,6 +92,12 @@ if [ -d "prebuilt/arduino-data/packages" ]; then
   echo "--> Incluyendo cores offline empaquetados (prebuilt/arduino-data)..."
   mkdir -p "$APPDIR/usr/share/mcu-maker/prebuilt/arduino-data"
   cp -a "prebuilt/arduino-data/." "$APPDIR/usr/share/mcu-maker/prebuilt/arduino-data/"
+  # Algunos cores (p.ej. ATTinyCore) traen scripts .sh sin permiso de ejecución en su
+  # tarball original; con el directorio de solo lectura del AppImage cualquier hook
+  # `chmod +x` durante la compilación falla con "Operation not permitted".
+  # Normalizamos los permisos aquí (en build, cuando aún somos dueño de los archivos).
+  find "$APPDIR/usr/share/mcu-maker/prebuilt/arduino-data" -name "*.sh" -exec chmod a+x {} +
+  chmod -R a+rX "$APPDIR/usr/share/mcu-maker/prebuilt/arduino-data"
 fi
 
 # Copiar QEMU Runtime (ROMs en raíz y fw/ + librerías .so)

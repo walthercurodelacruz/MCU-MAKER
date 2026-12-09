@@ -1061,17 +1061,22 @@ extern "C" void initVariant() {}
                 .arg("compiler.c.elf.extra_flags=-Wl,--allow-multiple-definition");
         }
 
-        #[cfg(windows)]
         if board_fqbn.starts_with("ATTinyCore:") {
-            // ATTinyCore's Windows presavehex hooks invoke `cmd /C "..." > "..."` which fails
-            // when paths contain spaces (e.g. Program Files or user profiles with spaces) and
-            // only generate an unused .lst disassembly file.
-            cmd.arg("--build-property")
-                .arg("recipe.hooks.savehex.presavehex.1.pattern.windows=");
-            cmd.arg("--build-property")
-                .arg("recipe.hooks.savehex.presavehex.3.pattern.windows=");
-            cmd.arg("--build-property")
-                .arg("recipe.hooks.savehex.presavehex.4.pattern.windows=");
+            // ATTinyCore ships presavehex hooks that are unnecessary for our builds and fail
+            // in read-only/foreign-owner environments:
+            // - Windows: invoke `cmd /C "..." > "..."` which fails when paths contain spaces
+            //   (e.g. Program Files or user profiles with spaces) and only generate an unused
+            //   .lst disassembly file.
+            // - Linux/macOS: run `chmod +x {runtime.platform.path}/*.sh` which fails with
+            //   "Operation not permitted" when the bundled offline core under
+            //   /opt/mcu-maker/prebuilt/arduino-data is owned by root and the build runs
+            //   as an unprivileged user (the .deb/AppImage ship these .sh files as 0644).
+            for suffix in ["windows", "linux", "macosx"] {
+                for hook in [1, 3, 4] {
+                    cmd.arg("--build-property")
+                        .arg(format!("recipe.hooks.savehex.presavehex.{hook}.pattern.{suffix}="));
+                }
+            }
         }
 
         cmd.arg("--jobs")
