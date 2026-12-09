@@ -30,8 +30,20 @@ local-ip-address = "0.6"
 async-trait = "0.1"
 mime_guess = "2.0"
 
+# ⚠️⚠️⚠️  ATENCIÓN TEAM_LINUX / CUALQUIER PORT: NO ELIMINAR serialport DE ESTAS DOS SECCIONES  ⚠️⚠️⚠️
+# services/serial_bridge.rs usa serialport::* SIN gating #[cfg] y services/mod.rs
+# declara el módulo en todos los targets. Si serialport desaparece de AMBAS
+# secciones (windows y not-windows), el build de Windows rompe con E0433.
+# Incidente real: el port Linux (merge fab8ab4, nov 2024/PR#3) movió la
+# dependencia solo a cfg(not(windows)) y main quedó sin compilar en Windows
+# (7 errores E0433). Fix: PR #4. Si alguien necesita restringir serialport por
+# plataforma, primero debe agregar gating #[cfg] a serial_bridge.rs Y validar
+# AMBOS builds: `cargo check -p mcu-maker-server` en Windows Y en Linux.
 [target.'cfg(windows)'.dependencies]
 reqwest = { version = "0.12", features = ["json", "stream"] }
+# Bridge USB/COM: enumeración y apertura de puertos serie en Windows.
+# Requerido por services/serial_bridge.rs (sin gating de plataforma).
+serialport = { version = "4.7", default-features = false }
 
 [target.'cfg(not(windows))'.dependencies]
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls", "http2", "charset"] }
