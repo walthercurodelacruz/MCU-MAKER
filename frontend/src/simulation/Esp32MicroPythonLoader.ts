@@ -50,7 +50,8 @@ export function toFirmwareVariant(boardKind: BoardKind): 'esp32' | 'esp32-s3' | 
 
 /**
  * Get MicroPython firmware binary for an ESP32 board.
- * Checks IndexedDB cache first, then remote, then bundled fallback.
+ * Checks IndexedDB cache first, then bundled local firmware (instant offline),
+ * then falls back to remote download only if the bundled asset is unavailable.
  */
 export async function getEsp32Firmware(
   boardKind: BoardKind,
@@ -71,57 +72,74 @@ export async function getEsp32Firmware(
     // IndexedDB unavailable
   }
 
-  // 2. Try remote download
+  // 2. Try bundled local firmware first (instant & 100% offline)
   try {
-    const response = await fetch(config.remote);
-    if (response.ok) {
-      const total = Number(response.headers.get('content-length') || 0);
-      const reader = response.body?.getReader();
-
-      if (reader) {
-        const chunks: Uint8Array[] = [];
-        let loaded = 0;
-
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          chunks.push(value);
-          loaded += value.length;
-          onProgress?.(loaded, total);
-        }
-
-        const firmware = new Uint8Array(loaded);
-        let offset = 0;
-        for (const chunk of chunks) {
-          firmware.set(chunk, offset);
-          offset += chunk.length;
-        }
-
+    const response = await fetch(config.fallback);
+    const contentType = response.headers.get('content-type') || '';
+    if (response.ok && !contentType.includes('text/html')) {
+      const buffer = await response.arrayBuffer();
+      const firmware = new Uint8Array(buffer);
+      // Valid ESP32 firmware image starts with magic 0xE9 and is > 64 KB
+      if (firmware.length > 65536 && firmware[0] === 0xe9) {
         try {
           await idbSet(config.cacheKey, firmware);
         } catch {
           /* non-fatal */
         }
-
+        onProgress?.(firmware.length, firmware.length);
         console.log(
-          `[ESP32-MicroPython] Firmware downloaded (${variant}, ${firmware.length} bytes)`,
+          `[ESP32-MicroPython] Firmware loaded from bundled local asset (${variant}, ${firmware.length} bytes)`,
         );
         return firmware;
       }
     }
   } catch {
     console.warn(
-      `[ESP32-MicroPython] Remote download failed for ${variant}, trying bundled fallback`,
+      `[ESP32-MicroPython] Bundled firmware unavailable for ${variant}, trying remote download`,
     );
   }
 
-  // 3. Fallback to bundled firmware
-  const response = await fetch(config.fallback);
+  // 3. Fallback to remote download
+  const response = await fetch(config.remote);
   if (!response.ok) {
     throw new Error(
-      `MicroPython firmware not available for ${variant} (remote and bundled both failed)`,
+      `MicroPython firmware not available for ${variant} (bundled and remote both failed)`,
     );
   }
+  const total = Number(response.headers.get('content-length') || 0);
+  const reader = response.body?.getReader();
+
+  if (reader) {
+    const chunks: Uint8Array[] = [];
+    let loaded = 0;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      loaded += value.length;
+      onProgress?.(loaded, total);
+    }
+
+    const firmware = new Uint8Array(loaded);
+    let offset = 0;
+    for (const chunk of chunks) {
+      firmware.set(chunk, offset);
+      offset += chunk.length;
+    }
+
+    try {
+      await idbSet(config.cacheKey, firmware);
+    } catch {
+      /* non-fatal */
+    }
+
+    console.log(
+      `[ESP32-MicroPython] Firmware downloaded (${variant}, ${firmware.length} bytes)`,
+    );
+    return firmware;
+  }
+
   const buffer = await response.arrayBuffer();
   const firmware = new Uint8Array(buffer);
 
@@ -132,7 +150,7 @@ export async function getEsp32Firmware(
   }
 
   console.log(
-    `[ESP32-MicroPython] Firmware loaded from bundled fallback (${variant}, ${firmware.length} bytes)`,
+    `[ESP32-MicroPython] Firmware downloaded (${variant}, ${firmware.length} bytes)`,
   );
   return firmware;
 }

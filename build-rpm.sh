@@ -10,12 +10,12 @@
 # al primer uso.
 #
 # Uso:      ./build-rpm.sh
-# Instalar: sudo dnf install ./dist-installer/mcu-maker-1.2.0-1.x86_64.rpm
+# Instalar: sudo dnf install ./dist-installer/mcu-maker-1.3.0-1.x86_64.rpm
 #
 
 set -euo pipefail
 
-VERSION="1.2.0"
+VERSION="1.3.0"
 RELEASE="1"
 PKG="mcu-maker"
 ARCH="x86_64"
@@ -57,6 +57,14 @@ if [ ! -x "$CLI_DIR/arduino-cli" ] \
   "$ROOT/scripts/download-qemu-runtime.sh" --skip-cores || echo "[AVISO] No se pudieron descargar todos los componentes prebuilt automáticamente."
 fi
 
+# Cores offline empaquetados (prebuilt/arduino-data): el .rpm queda 100% offline
+# al primer uso sin depender del %post con red. Se genera una sola vez y se
+# reutiliza entre builds (se omite si ya tiene los 4 cores instalados).
+if [ ! -f "$ROOT/prebuilt/arduino-data/arduino-cli.yaml" ]; then
+  echo "--> Generando cores offline prebuilt/arduino-data (solo la primera vez)..."
+  "$ROOT/scripts/prepare-offline-cores.sh" --skip-verify || echo "[AVISO] No se pudieron aprovisionar los cores offline; el paquete usará ~/.arduino15 del usuario (%post)."
+fi
+
 # ── 4. Preparar árbol RPMBUILD y archivo .spec ────────────────────────
 echo "[4/5] Ensamblando estructura RPM..."
 rm -rf "$RPM_TOPDIR"
@@ -73,10 +81,20 @@ mkdir -p "$APPDIR/prebuilt/arduino-cli" \
          "$STAGE/usr/share/applications" "$STAGE/usr/share/pixmaps" \
          "$STAGE/usr/share/doc/$PKG"
 
-for b in mcu-maker-launcher mcu-maker-server mcu-maker-worker; do
+for b in mcu-maker-launcher mcu-maker-server mcu-maker-worker mcu-maker-ide-bridge; do
   install -m 0755 "rust/target/release/$b" "$APPDIR/$b"
 done
 install -m 0755 "$CLI_DIR/arduino-cli" "$APPDIR/prebuilt/arduino-cli/arduino-cli"
+if [ -d "$ROOT/prebuilt/arduino-data/packages" ]; then
+  echo "--> Incluyendo cores offline empaquetados (prebuilt/arduino-data)..."
+  mkdir -p "$APPDIR/prebuilt/arduino-data"
+  cp -a "$ROOT/prebuilt/arduino-data/." "$APPDIR/prebuilt/arduino-data/"
+  # Algunos cores (p.ej. ATTinyCore) traen scripts .sh sin permiso de ejecución en su
+  # tarball original; en /opt (root-owned) cualquier hook `chmod +x` durante la
+  # compilación falla con "Operation not permitted". Normalizamos los permisos aquí.
+  find "$APPDIR/prebuilt/arduino-data" -name "*.sh" -exec chmod a+x {} +
+  chmod -R a+rX "$APPDIR/prebuilt/arduino-data"
+fi
 cp -r frontend/dist "$APPDIR/frontend-dist-tmp" && mkdir -p "$APPDIR/frontend" && mv "$APPDIR/frontend-dist-tmp" "$APPDIR/frontend/dist"
 
 if [ -d "sdk" ]; then
@@ -196,7 +214,7 @@ License:        AGPL-3.0-only
 URL:            https://github.com/walthercurodelacruz/MCU-MAKER
 BuildArch:      $ARCH
 AutoReqProv:    no
-Requires:       glibc, python3, python3-pyserial, libfdt, libgcrypt, zlib, libGL, libX11, libXcursor, libXrandr, libXi, libxkbcommon, libxkbcommon-x11, libwayland-client, xdg-utils
+Requires:       glibc, python3, python3-pyserial, systemd-libs, libfdt, libgcrypt, zlib, libGL, libX11, libXcursor, libXrandr, libXi, libxkbcommon, libxkbcommon-x11, libwayland-client, xdg-utils
 
 %description
 Plataforma abierta de simulación de microcontroladores (Arduino AVR, Raspberry
@@ -241,6 +259,15 @@ YAML
                 fi
             done
         fi
+    fi
+
+    # Aviso: el Modo Puente USB/COM necesita acceso a /dev/ttyUSB* y /dev/ttyACM*,
+    # lo que requiere pertenecer al grupo 'dialout' en Linux.
+    if ! id -nG "\$SUDO_USER" 2>/dev/null | tr ' ' '\n' | grep -qx dialout; then
+        echo "[MCU Maker] AVISO: el usuario '\$SUDO_USER' no está en el grupo 'dialout'."
+        echo "[MCU Maker] Para usar el Modo Puente USB/COM con hardware real ejecuta:"
+        echo "[MCU Maker]     sudo usermod -aG dialout \$SUDO_USER"
+        echo "[MCU Maker] (cierra sesión y vuelve a entrar para que surta efecto)"
     fi
 fi
 exit 0

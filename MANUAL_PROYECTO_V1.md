@@ -1,12 +1,12 @@
-# MCU Maker — Manual Integral del Proyecto, Instalación y Diagnóstico (v1.2.0)
+# MCU Maker — Manual Integral del Proyecto, Instalación y Diagnóstico (v1.3.0)
 
 <p align="center">
   <strong>MCU Maker — Un proyecto basado en Velxio.dev con Backend 100% en Rust</strong><br />
-  <strong>Desarrollador Principal:</strong> Walther Curo De La Cruz &nbsp;|&nbsp; <strong>Versión:</strong> 1.2.0 &nbsp;|&nbsp; <strong>Licencia:</strong> GNU AGPLv3
+  <strong>Desarrollador Principal:</strong> Walther Curo De La Cruz &nbsp;|&nbsp; <strong>Versión:</strong> 1.3.0 &nbsp;|&nbsp; <strong>Licencia:</strong> GNU AGPLv3
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-1.2.0-10B981?style=for-the-badge&logo=semanticrelease&logoColor=white" alt="Version 1.2.0" />
+  <img src="https://img.shields.io/badge/Version-1.3.0-10B981?style=for-the-badge&logo=semanticrelease&logoColor=white" alt="Version 1.3.0" />
   <img src="https://img.shields.io/badge/Desarrollador-Walther%20Curo%20De%20La%20Cruz-06B6D4?style=for-the-badge&logo=github&logoColor=white" alt="Desarrollador" />
   <img src="https://img.shields.io/badge/License-GNU%20AGPLv3-2563EB?style=for-the-badge&logo=gnu&logoColor=white" alt="GNU AGPLv3" />
 </p>
@@ -20,7 +20,7 @@
 ### Datos del Proyecto
 
 - **Nombre Oficial:** MCU Maker Desktop Suite
-- **Versión Actual:** `1.2.0` (Release Multiplataforma Windows / Linux)
+- **Versión Actual:** `1.3.0` (Release Multiplataforma Windows / Linux)
 - **Lema del Proyecto:** *Un proyecto basado en Velxio.dev con Backend 100% en Rust*
 - **Desarrollador Principal:** **Walther Curo De La Cruz**
 - **Base y Reconocimiento de Código Abierto:** Basado e inspirado en el frontend de **Velxio.dev** (creado por **David Montero Crespo**), bajo licencia **GNU AGPLv3**, incorporando componentes de emulación de **Wokwi** (`avr8js`, `rp2040js` por Uri Shaked), motor analógico `ngspice-WASM` y emulación QEMU adaptada.
@@ -93,13 +93,14 @@ El ecosistema de MCU Maker está desacoplado en componentes modulares para garan
 - **Sistema Operativo:** Windows 10 o Windows 11 (64 bits).
 - **Procesador:** Intel o AMD x86_64 con soporte SSE2.
 - **Memoria RAM:** Mínimo 2 GB (Recomendado 4 GB o superior).
-- **Espacio en Disco:** 1.2 GB de espacio libre.
+- **Espacio en Disco:** 5 GB de espacio libre para la edición Full Offline (incluye todos los compiladores de AVR, ATtiny, Raspberry Pi Pico/RP2040 y ESP32/S3/C3).
 - **Navegador Web:** Chrome, Edge, Firefox, Brave u Opera actualizados con soporte WebAssembly.
 
 ### Opción A: Instalador Oficial — Recomendado
 
 1. **Descarga y Ejecución:**
-   - Ejecuta el instalador generado en `dist-installer/MCU-Maker-Setup-v1.2.0.exe` (compilado con `build-installer.bat`).
+   - Ejecuta el instalador Full Offline generado en `dist-installer/MCU-Maker-Setup-v1.3.0-Full-Offline.exe` (compilado con `build-installer.bat`; usa `build-installer.bat --lite` para la edición ligera).
+   - Incluye `arduino-cli`, el runtime QEMU, los compiladores offline (`prebuilt\arduino-data`) de las 9 placas soportadas (Arduino AVR, ATtiny85, Raspberry Pi Pico/Pico W, ESP32/S3/C3) y los firmwares MicroPython locales, evitando demoras de descarga en la primera compilación.
    - **Instalación estándar (sin permisos de administrador):** Por defecto se instala en `AppData\Local\Programs\MCU Maker`, ideal para laboratorios o equipos sin clave de Administrador.
    - **Instalación para todos los usuarios:** Si se ejecuta como Administrador, instala en `C:\Program Files\MCU Maker`.
 2. **Asistente de Instalación:**
@@ -203,7 +204,7 @@ Este software se distribuye bajo la licencia **GNU Affero General Public License
 
 ### Créditos y Atribuciones
 
-**MCU Maker v1.2.0** — Un proyecto basado en **Velxio.dev** con Backend 100% en Rust.  
+**MCU Maker v1.3.0** — Un proyecto basado en **Velxio.dev** con Backend 100% en Rust.  
 **Desarrollador Principal:** **Walther Curo De La Cruz**
 
 - **Suite y Arquitectura Rust:** Motor de backend asíncrono con Axum y Tokio, compilador con streaming en vivo, worker de emulación QEMU, pasarela IoT en red local y Launcher gráfico de escritorio desarrollados por **Walther Curo De La Cruz**.
@@ -219,4 +220,4 @@ Este software se distribuye bajo la licencia **GNU Affero General Public License
 Arduino®, ESP32®, Raspberry Pi® y todas las marcas registradas citadas pertenecen a sus respectivos propietarios. Su mención es estrictamente con fines de referencia y compatibilidad técnica en la emulación de hardware.
 
 ---
-*Manual actualizado para MCU Maker v1.2.0 Oficial — Desarrollador: Walther Curo De La Cruz (2026).*
+*Manual actualizado para MCU Maker v1.3.0 Oficial — Desarrollador: Walther Curo De La Cruz (2026).*

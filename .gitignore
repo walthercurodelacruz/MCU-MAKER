@@ -209,3 +209,4 @@ frontend/public/firmware/esp32*-drom.bin
 wifi_config.json
 test_worker.ps1
 MCU-Maker-Portable-Alumnos.zip
+tmp/

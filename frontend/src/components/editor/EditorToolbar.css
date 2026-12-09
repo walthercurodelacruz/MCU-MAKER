@@ -710,3 +710,29 @@
 }
 
 
+
+/* ── Virtual USB / COM Bridge button ─────────────────────────────────────── */
+.tb-btn-bridge {
+  position: relative;
+  color: var(--text-secondary, #94a3b8);
+}
+
+.tb-btn-bridge:hover {
+  color: #22d3ee;
+}
+
+.tb-btn-bridge-active {
+  color: #10b981 !important;
+  background: rgba(16, 185, 129, 0.14);
+}
+
+.tb-bridge-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 6px #10b981;
+}

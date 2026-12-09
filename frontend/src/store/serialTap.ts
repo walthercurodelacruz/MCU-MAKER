@@ -12,11 +12,20 @@
 export type SerialTap = (boardId: string, chunk: string) => void;
 
 let tap: SerialTap | null = null;
+const listeners = new Set<SerialTap>();
 let warned = false;
 
 /** Install (or clear with null) the single raw-serial consumer. */
 export function installSerialTap(fn: SerialTap | null): void {
   tap = fn;
+}
+
+/** Subscribe an additional raw-serial listener (e.g. USB/COM Serial Bridge). Returns an unsubscribe fn. */
+export function addSerialTapListener(fn: SerialTap): () => void {
+  listeners.add(fn);
+  return () => {
+    listeners.delete(fn);
+  };
 }
 
 /**
@@ -25,13 +34,24 @@ export function installSerialTap(fn: SerialTap | null): void {
  * so the error stops here.
  */
 export function emitSerialTap(boardId: string, chunk: string): void {
-  if (!tap) return;
-  try {
-    tap(boardId, chunk);
-  } catch (err) {
-    if (!warned) {
-      warned = true;
-      console.warn('[serialTap] tap threw; further errors are silent:', err);
+  if (tap) {
+    try {
+      tap(boardId, chunk);
+    } catch (err) {
+      if (!warned) {
+        warned = true;
+        console.warn('[serialTap] tap threw; further errors are silent:', err);
+      }
+    }
+  }
+  for (const fn of listeners) {
+    try {
+      fn(boardId, chunk);
+    } catch (err) {
+      if (!warned) {
+        warned = true;
+        console.warn('[serialTap] listener threw; further errors are silent:', err);
+      }
     }
   }
 }

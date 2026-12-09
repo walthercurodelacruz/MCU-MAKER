@@ -3,6 +3,16 @@ use std::process::{Child, Command, Stdio};
 use std::io::{BufRead, BufReader};
 use std::time::Duration;
 
+#[cfg(windows)]
+fn apply_no_window(cmd: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+    cmd.creation_flags(CREATE_NO_WINDOW);
+}
+
+#[cfg(not(windows))]
+fn apply_no_window(_cmd: &mut Command) {}
+
 fn lock_unpoisoned<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -144,7 +154,10 @@ impl ProcessManager {
             c
         };
 
-        cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+        apply_no_window(&mut cmd);
+        cmd.stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
 
         match cmd.spawn() {
             Ok(mut child) => {

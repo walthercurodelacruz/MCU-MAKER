@@ -32,6 +32,12 @@ import {
 } from '../../store/useCompileProgressStore';
 import { LibraryManagerModal } from '../simulator/LibraryManagerModal';
 import { InstallLibrariesModal } from '../simulator/InstallLibrariesModal';
+import { SerialBridgeModal } from '../simulator/SerialBridgeModal';
+import {
+  getActiveBridgeClient,
+  isBridgeSupportedBoard,
+  subscribeBridgeState,
+} from '../../services/serialBridgeService';
 import { mergeSuggestedLibraries } from '../../utils/libraryManifest';
 import { parseCompileResult, isNoiseBuildLine } from '../../utils/compilationLogger';
 import type { CompilationLog, CompileTarget } from '../../utils/compilationLogger';
@@ -242,6 +248,8 @@ export const EditorToolbar = ({
   const runInFlightRef = useRef(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [libManagerOpen, setLibManagerOpen] = useState(false);
+  const [bridgeModalOpen, setBridgeModalOpen] = useState(false);
+  const [bridgeTick, setBridgeTick] = useState(0);
   const [pendingLibraries, setPendingLibraries] = useState<string[]>([]);
   const [installModalOpen, setInstallModalOpen] = useState(false);
   const importInputRef = useRef<HTMLInputElement>(null);
@@ -264,6 +272,10 @@ export const EditorToolbar = ({
       window.removeEventListener('open-libraries-modal', open);
     };
   }, []);
+
+  useEffect(() => subscribeBridgeState(() => setBridgeTick((n) => n + 1)), []);
+  const activeBridgeState = activeBoard ? getActiveBridgeClient(activeBoard.id) : null;
+  void bridgeTick;
 
   // Surface a runtime circuit fault (e.g. an LED that burnt out from
   // overcurrent during the live SPICE solve) in the output console, in red,
@@ -2003,6 +2015,36 @@ export const EditorToolbar = ({
             <div className="tb-circuit-tools-slot" ref={circuitToolsSlotRef} />
             <div className="tb-divider" />
 
+            {/* Virtual USB / COM Bridge Mode (Arduino IDE <-> Simulated Board) */}
+            {activeBoard && isBridgeSupportedBoard(activeBoard.boardKind) && (
+              <button
+                onClick={() => setBridgeModalOpen(true)}
+                className={`tb-btn tb-btn-bridge${activeBridgeState ? ' tb-btn-bridge-active' : ''}`}
+                title={
+                  activeBridgeState
+                    ? `Modo Puente USB activo (${activeBridgeState.session.endpoint})`
+                    : 'Modo Puente USB / COM para Arduino IDE'
+                }
+              >
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M12 2v12" />
+                  <path d="M8 6l4-4 4 4" />
+                  <circle cx="12" cy="18" r="3" />
+                  <path d="M5 10v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3" />
+                </svg>
+                {activeBridgeState && <span className="tb-bridge-dot" />}
+              </button>
+            )}
+
             {/* Output Console toggle */}
             <button
               onClick={() => setConsoleOpen((v) => !v)}
@@ -2072,6 +2114,11 @@ export const EditorToolbar = ({
       )}
 
       <LibraryManagerModal isOpen={libManagerOpen} onClose={() => setLibManagerOpen(false)} />
+      <SerialBridgeModal
+        isOpen={bridgeModalOpen}
+        onClose={() => setBridgeModalOpen(false)}
+        board={activeBoard}
+      />
       <InstallLibrariesModal
         isOpen={installModalOpen}
         onClose={() => setInstallModalOpen(false)}
