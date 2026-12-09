@@ -32,6 +32,9 @@ mime_guess = "2.0"
 
 [target.'cfg(windows)'.dependencies]
 reqwest = { version = "0.12", features = ["json", "stream"] }
+# Bridge USB/COM: enumeración y apertura de puertos serie en Windows.
+# Requerido por services/serial_bridge.rs (sin gating de plataforma).
+serialport = { version = "4.7", default-features = false }
 
 [target.'cfg(not(windows))'.dependencies]
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls", "http2", "charset"] }
