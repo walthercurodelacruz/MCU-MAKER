@@ -20,7 +20,6 @@ uuid = { version = "1.10", features = ["v4"] }
 sha2 = "0.10"
 md-5 = "0.10"
 flate2 = "1.0"
-serialport = { version = "4.7", default-features = false }
 hex = "0.4"
 base64 = "0.22"
 tempfile = "3.12"
@@ -37,3 +36,8 @@ reqwest = { version = "0.12", features = ["json", "stream"] }
 [target.'cfg(not(windows))'.dependencies]
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls", "http2", "charset"] }
 libc = "0.2"
+# Enumeración rica de puertos serie en Linux (metadata USB: fabricante/producto).
+# Requiere libudev-dev en compilación y libudev1 en runtime (ver install-deps-linux.sh
+# y Depends del paquete .deb/.rpm).
+serialport = { version = "4.7", default-features = false, features = ["libudev"] }
+

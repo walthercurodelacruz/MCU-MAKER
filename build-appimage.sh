@@ -80,6 +80,26 @@ elif [ -f "prebuilt/arduino-cli/arduino-cli" ]; then
   install -m 0755 "prebuilt/arduino-cli/arduino-cli" "$APPDIR/usr/share/mcu-maker/prebuilt/arduino-cli/arduino-cli"
 fi
 
+# Cores offline empaquetados (prebuilt/arduino-data): AppImage 100% offline al
+# primer uso. El servidor los detecta vía find_bundled_arduino_data_dir() al
+# estar junto a los binarios / en usr/share/mcu-maker/prebuilt. Se genera una
+# sola vez y se reutiliza entre builds.
+if [ ! -f "prebuilt/arduino-data/arduino-cli.yaml" ]; then
+  echo "--> Generando cores offline prebuilt/arduino-data (solo la primera vez)..."
+  "$ROOT/scripts/prepare-offline-cores.sh" --skip-verify || echo "[AVISO] No se pudieron aprovisionar los cores offline; el AppImage descargará los cores en el primer uso."
+fi
+if [ -d "prebuilt/arduino-data/packages" ]; then
+  echo "--> Incluyendo cores offline empaquetados (prebuilt/arduino-data)..."
+  mkdir -p "$APPDIR/usr/share/mcu-maker/prebuilt/arduino-data"
+  cp -a "prebuilt/arduino-data/." "$APPDIR/usr/share/mcu-maker/prebuilt/arduino-data/"
+  # Algunos cores (p.ej. ATTinyCore) traen scripts .sh sin permiso de ejecución en su
+  # tarball original; con el directorio de solo lectura del AppImage cualquier hook
+  # `chmod +x` durante la compilación falla con "Operation not permitted".
+  # Normalizamos los permisos aquí (en build, cuando aún somos dueño de los archivos).
+  find "$APPDIR/usr/share/mcu-maker/prebuilt/arduino-data" -name "*.sh" -exec chmod a+x {} +
+  chmod -R a+rX "$APPDIR/usr/share/mcu-maker/prebuilt/arduino-data"
+fi
+
 # Copiar QEMU Runtime (ROMs en raíz y fw/ + librerías .so)
 for rom in prebuilt/qemu_runtime/*.bin; do
   if [ -f "$rom" ]; then
@@ -102,6 +122,16 @@ elif compgen -G "prebuilt/qemu_runtime/*.so*" >/dev/null; then
   cp -a prebuilt/qemu_runtime/*.so* "$APPDIR/usr/share/mcu-maker/prebuilt/qemu_runtime/"
   cp -a prebuilt/qemu_runtime/*.so* "$APPDIR/usr/lib/"
 fi
+
+# Bundle de libudev para enumeración serie rica del Modo Puente (serialport+libudev).
+# Se incluye en usr/lib para que el AppImage funcione también en distros sin libudev
+# en el sistema (patrones antiguos de udev, etc.).
+for udev_lib in libudev.so.1 libudev.so; do
+  src="$(ldconfig -p 2>/dev/null | grep -m1 "$udev_lib " | awk '{print $NF}')" || true
+  if [ -n "${src:-}" ] && [ -f "$src" ]; then
+    install -m 0644 "$src" "$APPDIR/usr/lib/" 2>/dev/null || true
+  fi
+done
 
 # Icono y .desktop
 install -m 0644 frontend/public/android-chrome-512.png "$APPDIR/mcu-maker.png"
