@@ -1,14 +1,14 @@
 {
   "name": "mcu-maker-simulator",
   "displayName": "MCU Maker Simulator",
-  "description": "Local Arduino & ESP32 simulator for VS Code — compile, simulate, and debug embedded projects without leaving your editor. Requires a MCU Maker Pro subscription; 30-day free trial included.",
-  "version": "0.2.0",
+  "description": "100% local & offline Arduino, RP2040 & ESP32 simulator for VS Code — compile, simulate, and debug embedded projects without leaving your editor. Free & Open Source (GNU AGPLv3).",
+  "version": "1.4.0",
   "publisher": "mcu_maker",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "icon": "media/icon.png",
   "repository": {
     "type": "git",
-    "url": "https://github.com/davidmonterocrespo24/mcu_maker"
+    "url": "https://github.com/walthercurodelacruz/MCU-MAKER.git"
   },
   "engines": {
     "vscode": "^1.85.0"
@@ -66,30 +66,6 @@
         "title": "Select Board",
         "category": "MCU Maker",
         "icon": "$(list-selection)"
-      },
-      {
-        "command": "mcu_maker.signIn",
-        "title": "Sign In",
-        "category": "MCU Maker",
-        "icon": "$(sign-in)"
-      },
-      {
-        "command": "mcu_maker.pasteLicenseKey",
-        "title": "Paste License Key",
-        "category": "MCU Maker",
-        "icon": "$(key)"
-      },
-      {
-        "command": "mcu_maker.signOut",
-        "title": "Sign Out",
-        "category": "MCU Maker",
-        "icon": "$(sign-out)"
-      },
-      {
-        "command": "mcu_maker.showLicenseStatus",
-        "title": "Show License Status",
-        "category": "MCU Maker",
-        "icon": "$(info)"
       }
     ],
     "menus": {
@@ -134,11 +110,6 @@
           "type": "string",
           "default": "",
           "description": "Path to arduino-cli executable (leave empty to auto-detect)"
-        },
-        "mcu_maker.licenseApiBase": {
-          "type": "string",
-          "default": "https://mcumaker.dev",
-          "description": "Base URL for license validation. Override only if you're a MCU Maker developer testing against a staging environment."
         }
       }
     },

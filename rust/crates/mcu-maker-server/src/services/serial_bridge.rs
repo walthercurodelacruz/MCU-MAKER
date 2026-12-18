@@ -1766,12 +1766,10 @@ fn spawn_serial_worker(
                         .try_read()
                         .map(|s| s.state == "uploading")
                         .unwrap_or(false);
-                    if !is_uploading {
-                        if port.write_all(&tx_bytes).is_ok() {
-                            let _ = port.flush();
-                            if let Ok(mut st) = info_arc.try_write() {
-                                st.tx_bytes += tx_bytes.len() as u64;
-                            }
+                    if !is_uploading && port.write_all(&tx_bytes).is_ok() {
+                        let _ = port.flush();
+                        if let Ok(mut st) = info_arc.try_write() {
+                            st.tx_bytes += tx_bytes.len() as u64;
                         }
                     }
                 }
@@ -2004,11 +2002,12 @@ fn spawn_tcp_worker(
                         }
                     }
                     Some(tx_bytes) = rx_from_sim.recv() => {
-                        if !is_uploading && !tx_bytes.is_empty() {
-                            if stream.write_all(&tx_bytes).await.is_ok() {
-                                let mut st = info_arc.write().await;
-                                st.tx_bytes += tx_bytes.len() as u64;
-                            }
+                        if !is_uploading
+                            && !tx_bytes.is_empty()
+                            && stream.write_all(&tx_bytes).await.is_ok()
+                        {
+                            let mut st = info_arc.write().await;
+                            st.tx_bytes += tx_bytes.len() as u64;
                         }
                     }
                 }
@@ -2072,11 +2071,12 @@ fn spawn_pty_worker(
                     .try_read()
                     .map(|s| s.state == "uploading")
                     .unwrap_or(false);
-                if !is_uploading && !tx_bytes.is_empty() {
-                    if master.write_all(&tx_bytes).is_ok() {
-                        if let Ok(mut st) = info_arc.try_write() {
-                            st.tx_bytes += tx_bytes.len() as u64;
-                        }
+                if !is_uploading
+                    && !tx_bytes.is_empty()
+                    && master.write_all(&tx_bytes).is_ok()
+                {
+                    if let Ok(mut st) = info_arc.try_write() {
+                        st.tx_bytes += tx_bytes.len() as u64;
                     }
                 }
             }
@@ -2470,16 +2470,20 @@ mod tests {
         // Wait for FirmwareUploaded broadcast event
         let mut got_fw = false;
         for _ in 0..10 {
-            if let Ok(Ok(ev)) = tokio::time::timeout(Duration::from_secs(2), events_rx.recv()).await {
-                if let BridgeWsEvent::FirmwareUploaded { format, content, board_kind, .. } = ev {
-                    assert_eq!(format, "bin");
-                    assert_eq!(board_kind, "esp32-s3");
-                    let decoded = base64::engine::general_purpose::STANDARD.decode(content).unwrap();
-                    assert_eq!(decoded.len(), 8 * 1024 * 1024);
-                    assert_eq!(&decoded[0x10000..0x10000 + app_bytes.len()], &app_bytes[..]);
-                    got_fw = true;
-                    break;
-                }
+            if let Ok(Ok(BridgeWsEvent::FirmwareUploaded {
+                format,
+                content,
+                board_kind,
+                ..
+            })) = tokio::time::timeout(Duration::from_secs(2), events_rx.recv()).await
+            {
+                assert_eq!(format, "bin");
+                assert_eq!(board_kind, "esp32-s3");
+                let decoded = base64::engine::general_purpose::STANDARD.decode(content).unwrap();
+                assert_eq!(decoded.len(), 8 * 1024 * 1024);
+                assert_eq!(&decoded[0x10000..0x10000 + app_bytes.len()], &app_bytes[..]);
+                got_fw = true;
+                break;
             }
         }
         assert!(got_fw, "Expected FirmwareUploaded event over WebSocket broadcast");

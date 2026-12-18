@@ -104,14 +104,35 @@ impl CompileService {
     }
 
     pub fn compute_cache_key(files: &[SketchFile], board: &str, salt: &str) -> String {
+        let normalized_board = super::arduino_cli::effective_board_fqbn(board);
         let mut hasher = Sha256::new();
-        hasher.update(board.as_bytes());
+        hasher.update(normalized_board.as_bytes());
         hasher.update(salt.as_bytes());
         for f in files {
             hasher.update(f.name.as_bytes());
-            hasher.update(f.content.as_bytes());
+            if f.content.contains('\r') {
+                hasher.update(f.content.replace("\r\n", "\n").as_bytes());
+            } else {
+                hasher.update(f.content.as_bytes());
+            }
         }
         hex::encode(hasher.finalize())
+    }
+
+    pub async fn is_request_cached(&self, files: &[SketchFile], board_fqbn: &str) -> bool {
+        let req = CompileRequest {
+            files: Some(files.to_vec()),
+            board: Some(board_fqbn.to_string()),
+            ..Default::default()
+        };
+        let board = req.resolved_board();
+        let wifi_cfg = super::wifi_config::WiFiConfig::load();
+        let salt = format!(
+            "v4:{}:{}:{}",
+            wifi_cfg.ssid, wifi_cfg.universal_redirect, wifi_cfg.virtual_ap_name
+        );
+        let key = Self::compute_cache_key(files, &board, &salt);
+        self.load_cached(&key).await.is_some()
     }
 
     pub async fn clear_cache(&self) {
@@ -189,6 +210,8 @@ impl CompileService {
             return cached;
         }
 
+        let _user_compile_guard = (req.initiated_by.as_deref() != Some("warmup"))
+            .then(super::arduino_cli::acquire_user_compile_guard);
         info!("Starting compilation for board {}", board);
         match self.arduino_cli.compile_with_progress(&files, &board, progress_tx).await {
             Ok(res) => {
@@ -218,6 +241,37 @@ impl CompileService {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
             .as_secs_f64();
+
+        // Fast-path: resolve SHA-256 artifact cache synchronously before spawning a background task
+        // so cached / pre-warmed projects complete in < 5 ms on the very first poll.
+        let board = req.resolved_board();
+        let files = req.resolved_files();
+        let wifi_cfg = super::wifi_config::WiFiConfig::load();
+        let salt = format!(
+            "v4:{}:{}:{}",
+            wifi_cfg.ssid, wifi_cfg.universal_redirect, wifi_cfg.virtual_ap_name
+        );
+        let cache_key = Self::compute_cache_key(&files, &board, &salt);
+        if let Some(cached) = self.load_cached(&cache_key).await {
+            info!(
+                "Instant async cache hit for board {} (key: {})",
+                board,
+                &cache_key[..12]
+            );
+            let done_status = AsyncJobStatus {
+                job_id: job_id.clone(),
+                state: "done".to_string(),
+                stage: Some("done".to_string()),
+                progress: Some(1.0),
+                started_at: now,
+                stdout: format!("Caché SHA-256 encontrada para {board}"),
+                result: Some(cached),
+                error: None,
+            };
+            let mut jobs = self.jobs.write().await;
+            jobs.insert(job_id.clone(), done_status);
+            return job_id;
+        }
 
         let initial_status = AsyncJobStatus {
             job_id: job_id.clone(),

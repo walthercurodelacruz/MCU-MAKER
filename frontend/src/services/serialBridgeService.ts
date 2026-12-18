@@ -4,6 +4,7 @@
  * like Arduino IDE can upload firmware (STK500v1, STK500v2, ESP32 SLIP) and
  * communicate bidirectionally over Serial Monitor as if plugged into USB.
  */
+import { getApiBase } from '../lib/apiBase';
 import { addSerialTapListener } from '../store/serialTap';
 import { appendSimulatorNote, useSimulatorStore } from '../store/useSimulatorStore';
 import type { BoardKind } from '../types/board';
@@ -64,17 +65,22 @@ export interface BridgeStartParams {
   tcp_port?: number;
 }
 
-function apiBase(): string {
-  return '';
-}
-
-function wsUrlForBoard(boardId: string): string {
-  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${proto}//${window.location.host}/api/serial-bridge/ws/${encodeURIComponent(boardId)}`;
+export function wsUrlForBoard(boardId: string): string {
+  const base = getApiBase();
+  const encoded = encodeURIComponent(boardId);
+  if (/^https?:\/\//i.test(base)) {
+    const wsBase = base.replace(/^http/i, 'ws');
+    return `${wsBase}/serial-bridge/ws/${encoded}`;
+  }
+  const proto =
+    typeof window !== 'undefined' && window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const host = typeof window !== 'undefined' ? window.location.host : 'localhost:8001';
+  const prefix = base.startsWith('/') ? base : `/${base}`;
+  return `${proto}//${host}${prefix}/serial-bridge/ws/${encoded}`;
 }
 
 export async function fetchBridgePorts(): Promise<BridgePortsResponse> {
-  const res = await fetch(`${apiBase()}/api/serial-bridge/ports`);
+  const res = await fetch(`${getApiBase()}/serial-bridge/ports`);
   if (!res.ok) {
     throw new Error(`No se pudieron listar los puertos seriales (HTTP ${res.status})`);
   }
@@ -82,7 +88,7 @@ export async function fetchBridgePorts(): Promise<BridgePortsResponse> {
 }
 
 export async function fetchBridgeSessions(): Promise<BridgeSessionInfo[]> {
-  const res = await fetch(`${apiBase()}/api/serial-bridge/status`);
+  const res = await fetch(`${getApiBase()}/serial-bridge/status`);
   if (!res.ok) return [];
   const data = await res.json();
   return Array.isArray(data.sessions) ? data.sessions : [];
@@ -91,7 +97,7 @@ export async function fetchBridgeSessions(): Promise<BridgeSessionInfo[]> {
 export async function startBridgeSession(
   params: BridgeStartParams,
 ): Promise<{ ok: true; session: BridgeSessionInfo } | { ok: false; error: string }> {
-  const res = await fetch(`${apiBase()}/api/serial-bridge/start`, {
+  const res = await fetch(`${getApiBase()}/serial-bridge/start`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(params),
@@ -100,7 +106,7 @@ export async function startBridgeSession(
   if (!res.ok || !data.success) {
     return {
       ok: false,
-      error: data.error || `Error iniciando Modo Puente (HTTP ${res.status})`,
+      error: data.error || data.detail || `Error iniciando Modo Puente (HTTP ${res.status})`,
     };
   }
   return { ok: true, session: data.session as BridgeSessionInfo };
@@ -117,7 +123,7 @@ export interface IdePluginStatus {
 
 export async function fetchIdePluginStatus(): Promise<IdePluginStatus> {
   try {
-    const res = await fetch(`${apiBase()}/api/serial-bridge/ide-plugin/status`);
+    const res = await fetch(`${getApiBase()}/serial-bridge/ide-plugin/status`);
     return (await res.json()) as IdePluginStatus;
   } catch {
     return { success: false, error: 'No se pudo consultar el estado de la integración' };
@@ -126,7 +132,7 @@ export async function fetchIdePluginStatus(): Promise<IdePluginStatus> {
 
 export async function installIdePlugin(): Promise<IdePluginStatus> {
   try {
-    const res = await fetch(`${apiBase()}/api/serial-bridge/ide-plugin/install`, { method: 'POST' });
+    const res = await fetch(`${getApiBase()}/serial-bridge/ide-plugin/install`, { method: 'POST' });
     return (await res.json()) as IdePluginStatus;
   } catch {
     return { success: false, error: 'No se pudo instalar la integración con Arduino IDE' };
@@ -135,7 +141,7 @@ export async function installIdePlugin(): Promise<IdePluginStatus> {
 
 export async function stopBridgeSession(boardId: string): Promise<void> {
   disconnectBridgeClient(boardId);
-  await fetch(`${apiBase()}/api/serial-bridge/stop`, {
+  await fetch(`${getApiBase()}/serial-bridge/stop`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ board_id: boardId }),

@@ -888,8 +888,9 @@ impl LauncherApp {
                                 Some(Color32::from_rgba_unmultiplied(16, 185, 129, 95)),
                             );
                         });
-                    } else if ws.state != "running" && ws.needs_warmup {
-                        if ui
+                    } else if ws.state != "running"
+                        && ws.needs_warmup
+                        && ui
                             .add(Button::new(
                                 RichText::new(format!(
                                     "{}  Precompilar Tarjetas ({}/{})",
@@ -898,9 +899,8 @@ impl LauncherApp {
                                 .size(12.0),
                             ))
                             .clicked()
-                        {
-                            self.trigger_warmup(false);
-                        }
+                    {
+                        self.trigger_warmup(false);
                     }
                 }
             });

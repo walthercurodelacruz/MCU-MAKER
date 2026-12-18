@@ -2,7 +2,7 @@
 ; Genera el instalador oficial de Windows (Full Offline por defecto, o Lite con /DBUNDLE_CORES=0).
 
 #define MyAppName "MCU Maker"
-#define MyAppVersion "1.3.0"
+#define MyAppVersion "1.4.0"
 #define MyAppPublisher "Walther Curo De La Cruz"
 #define MyAppURL "https://github.com/walthercurodelacruz/MCU-MAKER"
 #define MyAppExeName "mcu-maker-launcher.exe"

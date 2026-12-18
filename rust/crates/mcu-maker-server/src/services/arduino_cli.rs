@@ -1,5 +1,7 @@
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncReadExt;
@@ -47,6 +49,24 @@ static CORE_INSTALL_LOCK: std::sync::OnceLock<Mutex<()>> = std::sync::OnceLock::
 static BUILD_SLOT_LOCKS: std::sync::OnceLock<
     std::sync::Mutex<std::collections::HashMap<String, std::sync::Arc<Mutex<()>>>>,
 > = std::sync::OnceLock::new();
+static ACTIVE_USER_COMPILES: AtomicUsize = AtomicUsize::new(0);
+
+pub struct ActiveUserCompileGuard;
+
+impl Drop for ActiveUserCompileGuard {
+    fn drop(&mut self) {
+        ACTIVE_USER_COMPILES.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+pub fn acquire_user_compile_guard() -> ActiveUserCompileGuard {
+    ACTIVE_USER_COMPILES.fetch_add(1, Ordering::SeqCst);
+    ActiveUserCompileGuard
+}
+
+pub fn active_user_compiles() -> usize {
+    ACTIVE_USER_COMPILES.load(Ordering::SeqCst)
+}
 
 fn global_core_install_lock() -> &'static Mutex<()> {
     CORE_INSTALL_LOCK.get_or_init(|| Mutex::new(()))
@@ -144,10 +164,8 @@ pub fn persistent_build_cache_root() -> Option<PathBuf> {
     }
     #[cfg(not(windows))]
     {
-        if let Some(xdg) = std::env::var_os("XDG_CACHE_HOME") {
-            if !xdg.is_empty() {
-                bases.push(PathBuf::from(xdg).join("mcu-maker").join("build-cache"));
-            }
+        if let Some(xdg) = std::env::var_os("XDG_CACHE_HOME").filter(|v| !v.is_empty()) {
+            bases.push(PathBuf::from(xdg).join("mcu-maker").join("build-cache"));
         }
         if let Some(home) = std::env::var_os("HOME") {
             bases.push(PathBuf::from(home).join(".cache").join("mcu-maker").join("build-cache"));
@@ -158,12 +176,9 @@ pub fn persistent_build_cache_root() -> Option<PathBuf> {
     }
     bases.push(std::env::temp_dir().join("mcu-maker-build-cache"));
 
-    for base in bases {
-        if std::fs::create_dir_all(&base).is_ok() {
-            return Some(base);
-        }
-    }
-    None
+    bases
+        .into_iter()
+        .find(|base| std::fs::create_dir_all(base).is_ok())
 }
 
 /// Persistent `(build_path, stable_sketch_dir)` per board FQBN and sketch stem so
@@ -194,6 +209,181 @@ pub fn is_board_core_warmed(board_fqbn: &str) -> bool {
     let core_a = build_dir.join("core").join("core.a");
     let build_opts = build_dir.join("build.options.json");
     core_a.is_file() && build_opts.is_file()
+}
+
+/// Marker path indicating built-in core libraries (Wire/SPI/WiFi/WebServer) were pre-seeded into `build/libraries/`.
+pub fn board_libs_warmed_marker(board_fqbn: &str) -> Option<PathBuf> {
+    let base = persistent_build_cache_root()?;
+    let eff = effective_board_fqbn(board_fqbn);
+    let slot = base.join(format!("{}__sketch", sanitize_cache_token(&eff)));
+    Some(slot.join("core_libs_v1.ok"))
+}
+
+fn collect_files_recursive(root: &Path, dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut entries: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
+    entries.sort();
+    for p in entries {
+        if p.is_dir() {
+            collect_files_recursive(root, &p, out);
+        } else if p.is_file() {
+            if let Ok(rel) = p.strip_prefix(root) {
+                out.push(rel.to_path_buf());
+            }
+        }
+    }
+}
+
+/// Computes the exact `additionalFiles` string expected by `arduino-cli` in `build.options.json`.
+/// Root-level `.ino` / `.pde` files are excluded (concatenated into `sketch.ino.cpp` by Arduino CLI);
+/// every other file at relative component count `N` maps to `".."` repeated `N + 1` times joined by OS separator.
+fn compute_additional_files_for_sketch_dir(sketch_dir: &Path) -> String {
+    let mut rel_files = Vec::new();
+    collect_files_recursive(sketch_dir, sketch_dir, &mut rel_files);
+    let sep = std::path::MAIN_SEPARATOR_STR;
+    let mut tokens = Vec::new();
+    for rel in rel_files {
+        let comps: Vec<_> = rel.components().collect();
+        if comps.len() == 1 {
+            let ext = rel
+                .extension()
+                .and_then(|s| s.to_str())
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            if ext == "ino" || ext == "pde" {
+                continue;
+            }
+        }
+        let up_count = comps.len() + 1;
+        tokens.push(vec![".."; up_count].join(sep));
+    }
+    tokens.join(",")
+}
+
+/// Pre-synchronizes `build.options.json` before invoking `arduino-cli` so adding/removing `.h`/`.cpp`
+/// files or relocating portable/installed `arduino-data` does NOT trigger `"Build options changed, rebuilding all"`
+/// (which would otherwise wipe `core/core.a` and `libraries/` and force a 30s-85s cold rebuild).
+fn sync_build_options_json(bp: &Path, sketch_dir: &Path, effective_fqbn: &str) {
+    let opts_path = bp.join("build.options.json");
+    if !opts_path.is_file() || !bp.join("core").join("core.a").is_file() {
+        return;
+    }
+    let Ok(existing_raw) = std::fs::read_to_string(&opts_path) else {
+        return;
+    };
+    let Ok(mut val) = serde_json::from_str::<serde_json::Value>(&existing_raw) else {
+        return;
+    };
+    let Some(obj) = val.as_object_mut() else {
+        return;
+    };
+    if obj.get("fqbn").and_then(|v| v.as_str()) != Some(effective_fqbn) {
+        return;
+    }
+
+    // If the previously used hardwareFolders path was uninstalled/moved, do NOT mask the change:
+    // cached `includes.cache` and `.d` files inside `bp` embed absolute paths to the old toolchain,
+    // so let `arduino-cli` detect the hardwareFolders change and cleanly rebuild the slot.
+    if let Some(hw_str) = obj.get("hardwareFolders").and_then(|v| v.as_str()) {
+        for folder in hw_str.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+            if !Path::new(folder).exists() {
+                let _ = std::fs::remove_dir_all(bp);
+                let _ = std::fs::create_dir_all(bp);
+                return;
+            }
+        }
+    }
+
+    let expected_additional = compute_additional_files_for_sketch_dir(sketch_dir);
+    obj.insert(
+        "additionalFiles".to_string(),
+        serde_json::Value::String(expected_additional),
+    );
+    obj.insert(
+        "sketchLocation".to_string(),
+        serde_json::Value::String(sketch_dir.to_string_lossy().to_string()),
+    );
+
+    if let Ok(serialized) = serde_json::to_string_pretty(&val) {
+        if serialized != existing_raw {
+            let _ = std::fs::write(&opts_path, serialized);
+        }
+    }
+}
+
+/// Incrementally synchronizes `sketch_dir` with `desired_files`, preserving `mtime` on unchanged
+/// files (such as `mcu_maker_wdt_shim.cpp`, `mcu_maker_rgb_shim.c`, and untouched companion `.cpp`
+/// files) so `arduino-cli` reuses their `.o` object files in 0 ms instead of recompiling them.
+async fn sync_sketch_directory(
+    sketch_dir: &Path,
+    persistent_bp: Option<&Path>,
+    desired_files: &BTreeMap<PathBuf, String>,
+) -> Result<(), String> {
+    let mut existing_rels = Vec::new();
+    collect_files_recursive(sketch_dir, sketch_dir, &mut existing_rels);
+
+    let mut ino_modified = false;
+
+    for rel in existing_rels {
+        if !desired_files.contains_key(&rel) {
+            let _ = tokio::fs::remove_file(sketch_dir.join(&rel)).await;
+            let is_ino = rel
+                .extension()
+                .and_then(|s| s.to_str())
+                .map(|e| e.eq_ignore_ascii_case("ino") || e.eq_ignore_ascii_case("pde"))
+                .unwrap_or(false);
+            if is_ino {
+                ino_modified = true;
+            } else if let Some(bp) = persistent_bp {
+                let obj_base = bp.join("sketch").join(&rel);
+                let _ = tokio::fs::remove_file(format!("{}.o", obj_base.display())).await;
+                let _ = tokio::fs::remove_file(format!("{}.d", obj_base.display())).await;
+            }
+        }
+    }
+
+    for (rel, content) in desired_files {
+        let target = sketch_dir.join(rel);
+        if let Some(parent) = target.parent() {
+            tokio::fs::create_dir_all(parent)
+                .await
+                .map_err(|e| format!("Failed to create dir {:?}: {e}", parent))?;
+        }
+        let unchanged = tokio::fs::read(&target)
+            .await
+            .map(|bytes| bytes == content.as_bytes())
+            .unwrap_or(false);
+        if !unchanged {
+            tokio::fs::write(&target, content)
+                .await
+                .map_err(|e| format!("Failed to write {:?}: {e}", rel))?;
+            let is_ino = rel
+                .extension()
+                .and_then(|s| s.to_str())
+                .map(|e| e.eq_ignore_ascii_case("ino") || e.eq_ignore_ascii_case("pde"))
+                .unwrap_or(false);
+            if is_ino {
+                ino_modified = true;
+            } else if let Some(bp) = persistent_bp {
+                let obj_base = bp.join("sketch").join(rel);
+                let _ = tokio::fs::remove_file(format!("{}.o", obj_base.display())).await;
+                let _ = tokio::fs::remove_file(format!("{}.d", obj_base.display())).await;
+            }
+        }
+    }
+
+    if ino_modified {
+        if let Some(bp) = persistent_bp {
+            let sk_build = bp.join("sketch");
+            for name in ["sketch.ino.cpp", "sketch.ino.cpp.o", "sketch.ino.cpp.d"] {
+                let _ = tokio::fs::remove_file(sk_build.join(name)).await;
+            }
+        }
+    }
+
+    Ok(())
 }
 
 #[derive(Clone)]
@@ -682,24 +872,23 @@ impl ArduinoCLIService {
         board_fqbn: &str,
         progress_tx: Option<ProgressTx>,
     ) -> Result<CompileResult, String> {
-        // Determine primary ino name and stem for directory naming.
-        // Arduino CLI requires that the directory name matches the primary .ino file.
-        let mut main_ino_name = "sketch.ino".to_string();
+        // Determine user's primary .ino filename (for accurate compiler diagnostics), while always
+        // mapping the on-disk entry point to `sketch.ino` inside the canonical `__sketch` build slot
+        // so 100% of projects (regardless of .ino filename) reuse the warmed `core/core.a` cache.
+        let mut original_main_ino: Option<PathBuf> = None;
         for f in files {
             if f.name.ends_with(".ino") {
-                main_ino_name = sanitize_relative_sketch_path(&f.name)?
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("sketch.ino")
-                    .to_string();
+                original_main_ino = Some(sanitize_relative_sketch_path(&f.name)?);
                 break;
             }
         }
-        let sketch_stem = std::path::Path::new(&main_ino_name)
-            .file_stem()
+        let main_ino_display = original_main_ino
+            .as_ref()
+            .and_then(|p| p.file_name())
             .and_then(|s| s.to_str())
-            .unwrap_or("sketch")
+            .unwrap_or("sketch.ino")
             .to_string();
+        let sketch_stem = "sketch".to_string();
 
         let is_esp32 = board_fqbn.starts_with("esp32:") || board_fqbn.contains("esp32");
         let is_esp32_s3_or_c3 = board_fqbn.contains("esp32s3") || board_fqbn.contains("esp32c3");
@@ -714,22 +903,17 @@ impl ArduinoCLIService {
             .await
             .map_err(|e| format!("Failed to create build dir: {e}"))?;
 
-        // Use a stable sketch_dir + --build-path per (effective_fqbn, sketch_stem) when available
-        // so arduino-cli keeps sketchLocation constant and reuses core/core.a across edits.
+        // Always await the async per-FQBN slot mutex instead of falling back to an uncached temp_dir
+        // on lock contention (e.g. if background warmup is finishing this exact board).
         let slot_key = format!(
             "{}__{}",
             sanitize_cache_token(&effective_fqbn),
             sanitize_cache_token(&sketch_stem)
         );
         let slot_mutex = lock_for_build_slot(&slot_key);
-        let _build_path_guard = slot_mutex.try_lock().ok();
-        let (sketch_dir, persistent_bp) = if _build_path_guard.is_some() {
+        let _build_path_guard = slot_mutex.lock().await;
+        let (sketch_dir, persistent_bp) =
             if let Some((bp, stable_sketch)) = persistent_build_paths(&effective_fqbn, &sketch_stem) {
-                let _ = tokio::fs::remove_dir_all(&stable_sketch).await;
-                tokio::fs::create_dir_all(&stable_sketch)
-                    .await
-                    .map_err(|e| format!("Failed to prepare stable sketch dir: {e}"))?;
-                let _ = tokio::fs::remove_dir_all(bp.join("sketch")).await;
                 (stable_sketch, Some(bp))
             } else {
                 let fallback = temp_dir.path().join(&sketch_stem);
@@ -737,14 +921,7 @@ impl ArduinoCLIService {
                     .await
                     .map_err(|e| format!("Failed to create sketch dir: {e}"))?;
                 (fallback, None)
-            }
-        } else {
-            let fallback = temp_dir.path().join(&sketch_stem);
-            tokio::fs::create_dir_all(&fallback)
-                .await
-                .map_err(|e| format!("Failed to create sketch dir: {e}"))?;
-            (fallback, None)
-        };
+            };
 
         let wifi_cfg = super::wifi_config::WiFiConfig::load();
         let re_wifi = regex::Regex::new(r#"WiFi\.begin\s*\([^)]*\)"#)
@@ -758,13 +935,23 @@ impl ArduinoCLIService {
         let re_idf_ssid = regex::Regex::new(r#"(\.ssid\s*=\s*)"[^"]*""#).ok();
         let re_idf_pass = regex::Regex::new(r#"(\.password\s*=\s*)"[^"]*""#).ok();
 
+        let mut desired_files: BTreeMap<PathBuf, String> = BTreeMap::new();
         let mut has_wifi_code = false;
+        let mut mapped_primary_ino = false;
+
         for f in files {
             let safe_rel = sanitize_relative_sketch_path(&f.name)?;
-            let target_path = sketch_dir.join(&safe_rel);
-            if let Some(parent) = target_path.parent() {
-                let _ = tokio::fs::create_dir_all(parent).await;
-            }
+            let is_primary_ino = !mapped_primary_ino
+                && original_main_ino
+                    .as_ref()
+                    .map(|orig| orig == &safe_rel)
+                    .unwrap_or(false);
+            let target_rel = if is_primary_ino {
+                mapped_primary_ino = true;
+                PathBuf::from("sketch.ino")
+            } else {
+                safe_rel
+            };
 
             let mut content = f.content.clone();
 
@@ -794,53 +981,27 @@ impl ArduinoCLIService {
             }
 
             // RP2040: redirect Serial -> Serial1 in main sketch
-            if is_rp2040 && (f.name == "sketch.ino" || f.name == main_ino_name)
+            if is_rp2040
+                && (is_primary_ino || f.name == "sketch.ino")
                 && !content.contains("#define Serial Serial1")
             {
                 content = format!("#define Serial Serial1\n{}", content);
             }
 
-            tokio::fs::write(&target_path, &content)
-                .await
-                .map_err(|e| format!("Failed to write {}: {e}", f.name))?;
-
             if content.contains("WiFi.h") || content.contains("WiFiServer") || content.contains("WiFiClient") || content.contains("WiFi.begin") {
                 has_wifi_code = true;
             }
+
+            desired_files.insert(target_rel, content);
         }
 
-        // If no .ino file was provided, write the first file as main_ino_name
-        let primary_ino = sketch_dir.join(&main_ino_name);
-        if !primary_ino.exists() && !files.is_empty() {
-            let has_ino = files.iter().any(|f| f.name.ends_with(".ino"));
-            if !has_ino {
-                // For pure C / C++ / ESP-IDF sketches (e.g. main.c), create an empty placeholder .ino
-                // so arduino-cli accepts the directory without duplicating symbols from main.c.
-                tokio::fs::write(&primary_ino, "// Auto-generated entry point for arduino-cli\n")
-                    .await
-                    .map_err(|e| format!("Failed to write placeholder {}: {e}", main_ino_name))?;
-            } else {
-                let mut content = files[0].content.clone();
-                if is_esp32 {
-                    let should_rewrite = if wifi_cfg.universal_redirect {
-                        true
-                    } else {
-                        content.contains(&wifi_cfg.ssid) || content.contains(&wifi_cfg.virtual_ap_name)
-                    };
-                    if should_rewrite {
-                        content = re_wifi.replace_all(&content, target_wifi_call.as_str()).to_string();
-                    }
-                    if needs_builtin_led_def && !content.contains("#define LED_BUILTIN") {
-                        content = format!("#ifndef LED_BUILTIN\n#define LED_BUILTIN 2\n#endif\n{}", content);
-                    }
-                }
-                if is_rp2040 && !content.contains("#define Serial Serial1") {
-                    content = format!("#define Serial Serial1\n{}", content);
-                }
-                tokio::fs::write(&primary_ino, &content)
-                    .await
-                    .map_err(|e| format!("Failed to write primary ino: {e}"))?;
-            }
+        // If no .ino file was provided (e.g. pure C / C++ / ESP-IDF `main.c`), create an empty placeholder `sketch.ino`
+        // so arduino-cli accepts the directory without duplicating symbols from `main.c`.
+        if !desired_files.contains_key(Path::new("sketch.ino")) && !files.is_empty() {
+            desired_files.insert(
+                PathBuf::from("sketch.ino"),
+                "// Auto-generated entry point for arduino-cli\n".to_string(),
+            );
         }
 
         if is_esp32_s3_or_c3 {
@@ -987,10 +1148,7 @@ void neopixelWrite(uint8_t pin, uint8_t red_val, uint8_t green_val, uint8_t blue
     rgbLedWriteOrdered(pin, LED_COLOR_ORDER_GRB, red_val, green_val, blue_val);
 }
 "#;
-            let shim_path = sketch_dir.join("mcu_maker_rgb_shim.c");
-            tokio::fs::write(&shim_path, shim_content)
-                .await
-                .map_err(|e| format!("Failed to write mcu_maker_rgb_shim.c: {e}"))?;
+            desired_files.insert(PathBuf::from("mcu_maker_rgb_shim.c"), shim_content.to_string());
         }
 
         if is_esp32 {
@@ -1026,10 +1184,12 @@ extern "C" void initVariant() {
 extern "C" void initVariant() {}
 #endif
 "#;
-            let wdt_shim_path = sketch_dir.join("mcu_maker_wdt_shim.cpp");
-            tokio::fs::write(&wdt_shim_path, wdt_shim)
-                .await
-                .map_err(|e| format!("Failed to write mcu_maker_wdt_shim.cpp: {e}"))?;
+            desired_files.insert(PathBuf::from("mcu_maker_wdt_shim.cpp"), wdt_shim.to_string());
+        }
+
+        sync_sketch_directory(&sketch_dir, persistent_bp.as_deref(), &desired_files).await?;
+        if let Some(ref bp) = persistent_bp {
+            sync_build_options_json(bp, &sketch_dir, &effective_fqbn);
         }
 
         let config_file = arduino_data_dir().map(|d| d.join("arduino-cli.yaml"));
@@ -1212,6 +1372,9 @@ extern "C" void initVariant() {}
         }
 
         if !success {
+            if main_ino_display != "sketch.ino" {
+                stderr = stderr.replace("sketch.ino", &main_ino_display);
+            }
             let error_kind = Self::classify_error(&stderr);
             let humanized = Self::humanize_error(&stderr);
             return Ok(CompileResult {
@@ -1564,6 +1727,51 @@ mod tests {
         assert!(has_installed_packages(tmp.path()));
     }
 
+    #[test]
+    fn test_additional_files_and_build_options_sync_preserves_core_a() {
+        let tmp = tempfile::tempdir().unwrap();
+        let bp = tmp.path().join("build");
+        let sk = tmp.path().join("src").join("sketch");
+        std::fs::create_dir_all(bp.join("core")).unwrap();
+        std::fs::create_dir_all(sk.join("sub")).unwrap();
+        std::fs::write(bp.join("core").join("core.a"), b"arch").unwrap();
+
+        // Root .ino files must NOT appear in additionalFiles, while .h/.cpp and nested files must
+        std::fs::write(sk.join("sketch.ino"), "void setup(){} void loop(){}").unwrap();
+        std::fs::write(sk.join("extra.ino"), "void helper(){}").unwrap();
+        std::fs::write(sk.join("config.h"), "#pragma once").unwrap();
+        std::fs::write(sk.join("sub").join("drv.cpp"), "int x = 1;").unwrap();
+
+        let sep = std::path::MAIN_SEPARATOR_STR;
+        let expected = format!("..{sep}..,..{sep}..{sep}..");
+        assert_eq!(compute_additional_files_for_sketch_dir(&sk), expected);
+
+        let initial_opts = serde_json::json!({
+            "additionalFiles": "",
+            "compiler.optimization_flags": "-Os",
+            "customBuildProperties": "build.warn_data_percentage=75",
+            "fqbn": "esp32:esp32:esp32:FlashMode=dio",
+            "hardwareFolders": tmp.path().to_string_lossy(),
+            "otherLibrariesFolders": "",
+            "sketchLocation": "old_path"
+        });
+        std::fs::write(
+            bp.join("build.options.json"),
+            serde_json::to_string_pretty(&initial_opts).unwrap(),
+        )
+        .unwrap();
+
+        sync_build_options_json(&bp, &sk, "esp32:esp32:esp32:FlashMode=dio");
+        let synced: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(bp.join("build.options.json")).unwrap())
+                .unwrap();
+        assert_eq!(synced["additionalFiles"].as_str(), Some(expected.as_str()));
+        assert_eq!(
+            synced["sketchLocation"].as_str(),
+            Some(sk.to_string_lossy().as_ref())
+        );
+    }
+
     async fn installed_cores(service: &ArduinoCLIService) -> String {
         let mut cmd = Command::new(&service.binary_path);
         service.configure_command(&mut cmd);
@@ -1653,7 +1861,7 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "requires pre-installed toolchains and network access for canonical cores"]
-    async fn test_compile_all_10_canonical_boards() {
+    async fn test_compile_all_9_canonical_boards() {
         let service = ArduinoCLIService::new(None);
         let cores = installed_cores(&service).await;
         let files = vec![SketchFile {

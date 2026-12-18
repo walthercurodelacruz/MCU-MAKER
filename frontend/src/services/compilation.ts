@@ -78,13 +78,7 @@ interface CompileStartResponse {
  * of this one and nothing of ours is running yet, which is a completely
  * different thing to tell a waiting user than "compiling".
  */
-export type CompileStage =
-  | 'queued'
-  | 'preparing'
-  | 'compiling'
-  | 'linking'
-  | 'packaging'
-  | 'done';
+export type CompileStage = 'queued' | 'preparing' | 'compiling' | 'linking' | 'packaging' | 'done';
 
 /**
  * Coarse build-server pressure. Four buckets by design: the backend never
@@ -145,11 +139,23 @@ export interface CompileProgressInfo {
  */
 export type CompileProgress = (info: CompileProgressInfo) => void;
 
-// Queued jobs poll slower: while we're waiting for a slot there is nothing
-// new to show, and a deep queue means many clients polling at once — exactly
-// when the server can least afford the extra requests.
-const POLL_INTERVAL_MS = 2000;
+// Adaptive polling for fast local desktop builds: check right away (35 ms) so
+// SHA-256 cache hits resolve almost instantaneously, then ramp up smoothly
+// (100 -> 180 -> 280 -> 450 ms) instead of blocking every build behind a fixed
+// 500 ms + 2000 ms sleep cycle. Remote cloud queues still poll slower.
+const INITIAL_POLL_DELAY_MS = 35;
+const LOCAL_POLL_STEPS_MS = [100, 180, 280, 400, 450] as const;
+const REMOTE_POLL_INTERVAL_MS = 1500;
+const ERROR_RETRY_POLL_INTERVAL_MS = 350;
 const QUEUED_POLL_INTERVAL_MS = 3000;
+
+function activePollDelayMs(pollIndex: number, tier: CompileTier): number {
+  if (tier !== 'local') {
+    return REMOTE_POLL_INTERVAL_MS;
+  }
+  const idx = Math.min(pollIndex, LOCAL_POLL_STEPS_MS.length - 1);
+  return LOCAL_POLL_STEPS_MS[idx];
+}
 
 // Two budgets, and NEITHER of them charges queue time. A build that has STARTED
 // gets 15 minutes (covers a cold ESP-IDF build); the wider cap exists only so a
@@ -191,7 +197,8 @@ export function compileResultFromErrorBody(data: unknown): CompileResult {
   if (data && typeof data === 'object' && 'success' in (data as Record<string, unknown>)) {
     return data as CompileResult;
   }
-  const detail = data && typeof data === 'object' ? (data as { detail?: unknown }).detail : undefined;
+  const detail =
+    data && typeof data === 'object' ? (data as { detail?: unknown }).detail : undefined;
   const message =
     typeof detail === 'string'
       ? detail
@@ -212,10 +219,9 @@ const SERVER_STARTING_MAX_MS = 90_000;
 
 /** Fill in the queue fields for a backend that predates them (self-hosted OSS
  *  running an older image behind a newer frontend). */
-function readQueueInfo(status: CompileStatusResponse): Omit<
-  CompileProgressInfo,
-  'state' | 'stdout' | 'elapsedSeconds'
-> {
+function readQueueInfo(
+  status: CompileStatusResponse,
+): Omit<CompileProgressInfo, 'state' | 'stdout' | 'elapsedSeconds'> {
   return {
     stage: status.stage ?? (status.state === 'pending' ? 'queued' : 'compiling'),
     progress: status.progress ?? null,
@@ -293,8 +299,9 @@ export async function compileCode(
   // OSS builds have no provider installed → null → legacy rewrite.
   const customWifiSsids =
     typeof window !== 'undefined'
-      ? ((window as { __mcu_maker_custom_wifi_ssids__?: () => string[] | null })
-          .__mcu_maker_custom_wifi_ssids__?.() ?? null)
+      ? ((
+          window as { __mcu_maker_custom_wifi_ssids__?: () => string[] | null }
+        ).__mcu_maker_custom_wifi_ssids__?.() ?? null)
       : null;
 
   let jobId: string;
@@ -306,63 +313,71 @@ export async function compileCode(
   let startAttempt = 0;
   // eslint-disable-next-line no-constant-condition
   while (true) {
-  startAttempt += 1;
-  try {
-    const startResp = await axios.post<CompileStartResponse>(
-      `${getApiBase()}/compile/start`,
-      {
-        files,
-        board_fqbn: board,
-        project_id: projectId ?? null,
-        board_options,
-        spiffs_files,
-        board_kind: extras?.boardKind ?? null,
-        example_id: extras?.exampleId ?? null,
-        libraries,
-        language: extras?.language ?? null,
-        initiated_by: extras?.initiatedBy ?? null,
-        custom_wifi_ssids: customWifiSsids,
-      },
-      { withCredentials: true, timeout: 30000 },
-    );
-    jobId = startResp.data.job_id;
-    console.log('[compile] queued job', jobId);
-    break;
-  } catch (error) {
-    if (axios.isAxiosError(error) && error.response) {
-      const status = error.response.status;
-      if (isServerStarting(status) && Date.now() - startingSince < SERVER_STARTING_MAX_MS) {
-        // Retry-After is advice from a server that is, by its own account,
-        // not ready: clamp it, and never let the wait run past the bound.
-        const retryAfter = Number(error.response.headers?.['retry-after']);
-        const advised = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter, 30) * 1000 : SERVER_STARTING_RETRY_MS;
-        const waitMs = Math.max(250, Math.min(advised, SERVER_STARTING_MAX_MS - (Date.now() - startingSince)));
-        console.warn(`[compile] server starting (${status}), retrying in ${waitMs} ms (attempt ${startAttempt})`);
-        onProgress?.({
-          state: 'pending',
-          stage: 'queued',
-          stdout: `Server is starting, waiting for it (${Math.round((Date.now() - startingSince) / 1000)} s)...`,
-          elapsedSeconds: Math.round((Date.now() - startingSince) / 1000),
-          progress: null,
-          estimatedSeconds: null,
-          buildSeconds: 0,
-          serverLoad: 'low',
-          tier: 'local',
-          priority: false,
-        });
-        await sleep(waitMs);
-        continue;
+    startAttempt += 1;
+    try {
+      const startResp = await axios.post<CompileStartResponse>(
+        `${getApiBase()}/compile/start`,
+        {
+          files,
+          board_fqbn: board,
+          project_id: projectId ?? null,
+          board_options,
+          spiffs_files,
+          board_kind: extras?.boardKind ?? null,
+          example_id: extras?.exampleId ?? null,
+          libraries,
+          language: extras?.language ?? null,
+          initiated_by: extras?.initiatedBy ?? null,
+          custom_wifi_ssids: customWifiSsids,
+        },
+        { withCredentials: true, timeout: 30000 },
+      );
+      jobId = startResp.data.job_id;
+      console.log('[compile] queued job', jobId);
+      break;
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response) {
+        const status = error.response.status;
+        if (isServerStarting(status) && Date.now() - startingSince < SERVER_STARTING_MAX_MS) {
+          // Retry-After is advice from a server that is, by its own account,
+          // not ready: clamp it, and never let the wait run past the bound.
+          const retryAfter = Number(error.response.headers?.['retry-after']);
+          const advised =
+            Number.isFinite(retryAfter) && retryAfter > 0
+              ? Math.min(retryAfter, 30) * 1000
+              : SERVER_STARTING_RETRY_MS;
+          const waitMs = Math.max(
+            250,
+            Math.min(advised, SERVER_STARTING_MAX_MS - (Date.now() - startingSince)),
+          );
+          console.warn(
+            `[compile] server starting (${status}), retrying in ${waitMs} ms (attempt ${startAttempt})`,
+          );
+          onProgress?.({
+            state: 'pending',
+            stage: 'queued',
+            stdout: `Server is starting, waiting for it (${Math.round((Date.now() - startingSince) / 1000)} s)...`,
+            elapsedSeconds: Math.round((Date.now() - startingSince) / 1000),
+            progress: null,
+            estimatedSeconds: null,
+            buildSeconds: 0,
+            serverLoad: 'low',
+            tier: 'local',
+            priority: false,
+          });
+          await sleep(waitMs);
+          continue;
+        }
+        console.error('Compilation request failed:', error);
+        // Server returned a structured error (422, 500, ...) — surface as a
+        // failed CompileResult so the editor can show stderr/error.
+        return compileResultFromErrorBody(error.response.data);
       }
       console.error('Compilation request failed:', error);
-      // Server returned a structured error (422, 500, ...) — surface as a
-      // failed CompileResult so the editor can show stderr/error.
-      return compileResultFromErrorBody(error.response.data);
+      throw error instanceof Error
+        ? error
+        : new Error('No response from server. Is the backend running?');
     }
-    console.error('Compilation request failed:', error);
-    throw error instanceof Error
-      ? error
-      : new Error('No response from server. Is the backend running?');
-  }
   }
 
   const startedAt = Date.now();
@@ -374,10 +389,10 @@ export async function compileCode(
   let queuedMs = 0;
   let lastPollAt = Date.now();
   let consecutivePollErrors = 0;
+  let pollCount = 0;
   const MAX_CONSECUTIVE_POLL_ERRORS = 5;
-  // Initial small delay so we don't hit /status before the background task
-  // has even moved past 'pending'.
-  await sleep(500);
+  // Short initial yield so SHA-256 cache hits return in ~40 ms instead of 500 ms+.
+  await sleep(INITIAL_POLL_DELAY_MS);
 
   while (true) {
     if (Date.now() - startedAt - queuedMs > MAX_TOTAL_DURATION_MS) {
@@ -385,10 +400,7 @@ export async function compileCode(
         `Compile timed out client-side after ${Math.round(MAX_TOTAL_DURATION_MS / 1000)}s`,
       );
     }
-    if (
-      buildStartedAt !== null &&
-      Date.now() - buildStartedAt - queuedMs > MAX_BUILD_DURATION_MS
-    ) {
+    if (buildStartedAt !== null && Date.now() - buildStartedAt - queuedMs > MAX_BUILD_DURATION_MS) {
       throw new Error(
         `Build timed out client-side after ${Math.round(MAX_BUILD_DURATION_MS / 1000)}s`,
       );
@@ -421,7 +433,7 @@ export async function compileCode(
           'Lost connection to the compile server while waiting for the build to finish.',
         );
       }
-      await sleep(POLL_INTERVAL_MS);
+      await sleep(ERROR_RETRY_POLL_INTERVAL_MS);
       continue;
     }
 
@@ -492,7 +504,12 @@ export async function compileCode(
       }
     }
 
-    await sleep(queueInfo.stage === 'queued' ? QUEUED_POLL_INTERVAL_MS : POLL_INTERVAL_MS);
+    const delayMs =
+      queueInfo.stage === 'queued'
+        ? QUEUED_POLL_INTERVAL_MS
+        : activePollDelayMs(pollCount, queueInfo.tier);
+    pollCount += 1;
+    await sleep(delayMs);
   }
 }
 

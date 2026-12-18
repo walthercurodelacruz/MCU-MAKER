@@ -1,7 +1,7 @@
-# MCU Maker v1.3.0 en Linux Desktop (Ubuntu / Debian `.deb` y Fedora / RHEL / openSUSE `.rpm`)
+# MCU Maker v1.4.0 en Linux Desktop (Ubuntu / Debian `.deb` y Fedora / RHEL / openSUSE `.rpm`)
 
 <p align="left">
-  <img src="https://img.shields.io/badge/Version-1.3.0-10B981?style=flat-square&logo=semanticrelease&logoColor=white" alt="Version 1.3.0" />
+  <img src="https://img.shields.io/badge/Version-1.4.0-10B981?style=flat-square&logo=semanticrelease&logoColor=white" alt="Version 1.4.0" />
   <img src="https://img.shields.io/badge/Ubuntu-24.04%2B-E95420?style=flat-square&logo=ubuntu&logoColor=white" alt="Ubuntu" />
   <img src="https://img.shields.io/badge/Debian-12%2B-A81D33?style=flat-square&logo=debian&logoColor=white" alt="Debian" />
   <img src="https://img.shields.io/badge/Fedora-39%2B%20%7C%20RHEL%209%2B-51A2DA?style=flat-square&logo=fedora&logoColor=white" alt="Fedora / RHEL" />
@@ -14,7 +14,7 @@
 ### A. Ubuntu 24.04 LTS+ / Debian 12+ y derivados (`.deb`)
 
 ```bash
-sudo apt install ./dist-installer/mcu-maker_1.3.0_amd64.deb
+sudo apt install ./dist-installer/mcu-maker_1.4.0_amd64.deb
 ```
 
 Para desinstalar:
@@ -27,10 +27,10 @@ sudo apt remove mcu-maker
 
 ```bash
 # En Fedora / RHEL / Rocky / AlmaLinux:
-sudo dnf install ./dist-installer/mcu-maker-1.3.0-1.x86_64.rpm
+sudo dnf install ./dist-installer/mcu-maker-1.4.0-1.x86_64.rpm
 
 # En openSUSE:
-sudo zypper install ./dist-installer/mcu-maker-1.3.0-1.x86_64.rpm
+sudo zypper install ./dist-installer/mcu-maker-1.4.0-1.x86_64.rpm
 ```
 
 Para desinstalar:
@@ -42,8 +42,8 @@ sudo dnf remove mcu-maker
 ### C. Paquete Portable Universal (`.AppImage`)
 
 ```bash
-chmod +x ./dist-installer/MCU-Maker-1.3.0-x86_64.AppImage
-./dist-installer/MCU-Maker-1.3.0-x86_64.AppImage
+chmod +x ./dist-installer/MCU-Maker-1.4.0-x86_64.AppImage
+./dist-installer/MCU-Maker-1.4.0-x86_64.AppImage
 ```
 
 > [!NOTE]
@@ -68,9 +68,9 @@ chmod +x ./dist-installer/MCU-Maker-1.3.0-x86_64.AppImage
 ./scripts/qa-local.sh --install --include-ignored
 
 # 4. Construir los paquetes de distribución para Linux
-./build-installer.sh      # Genera dist-installer/mcu-maker_1.3.0_amd64.deb
-./build-rpm.sh            # Genera dist-installer/mcu-maker-1.3.0-1.x86_64.rpm
-./build-appimage.sh       # Genera dist-installer/MCU-Maker-1.3.0-x86_64.AppImage
+./build-installer.sh      # Genera dist-installer/mcu-maker_1.4.0_amd64.deb
+./build-rpm.sh            # Genera dist-installer/mcu-maker-1.4.0-1.x86_64.rpm
+./build-appimage.sh       # Genera dist-installer/MCU-Maker-1.4.0-x86_64.AppImage
 ```
 
 > [!NOTE]

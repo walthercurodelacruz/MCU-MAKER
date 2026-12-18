@@ -17,20 +17,9 @@
  */
 import { describe, it, expect } from 'vitest';
 import { BOARD_KIND_LABELS, type BoardKind } from '../types/board';
-import { analogExamples } from '../data/examples-analog';
-import { digitalExamples } from '../data/examples-digital';
-import { hundredDaysExamples } from '../data/examples-100-days';
-import { epaperExamples } from '../data/examples-displays-epaper';
-import { circuitExamples } from '../data/examples-circuits';
-import type { ExampleProject } from '../data/examples';
+import { exampleProjects, type ExampleProject } from '../data/examples';
 
-const ALL_EXAMPLES: ExampleProject[] = [
-  ...analogExamples,
-  ...digitalExamples,
-  ...hundredDaysExamples,
-  ...epaperExamples,
-  ...circuitExamples,
-];
+const ALL_EXAMPLES: ExampleProject[] = exampleProjects;
 
 /**
  * Boards that intentionally have no gallery example today.  They
@@ -47,21 +36,6 @@ const ACCEPTED_UNCOVERED: ReadonlySet<BoardKind> = new Set([
   'raspberry-pi-3',
   'raspberry-pi-4',
   'raspberry-pi-5',
-
-  // ESP32-S3 Xtensa LX7 family — share the `esp32-s3` QEMU backend.
-  // No primary `esp32-s3` example today either; the family is
-  // emulator-ready but lacks a demo circuit.  Add one when product
-  // wants S3 in the gallery.
-  'esp32-s3',
-
-  // ESP32-C3 RISC-V family — share the `esp32-c3` backend.  Same as
-  // above; no primary C3 example exists.
-  'esp32-c3',
-
-  // ATtiny85 — fully supported via avr8js but no gallery example
-  // showcases its limited (5 GPIO) form factor.  Add one when
-  // someone proposes a use case.
-  'attiny85',
 
   // STM32 (Blue Pill / Black Pill) — Pro feature emulated on the backend
   // via the licensed libqemu-arm QEMU lib (no in-browser canvas engine,
@@ -112,10 +86,12 @@ describe('BoardKind gallery coverage matrix', () => {
   it.each(allKinds.map((k) => [k] as const))(
     'BoardKind %s has at least one gallery example (or is accepted as uncovered)',
     (kind) => {
-      const count =
-        (byBoardType.get(kind)?.length ?? 0) + (byBoardsArray.get(kind)?.length ?? 0);
+      const count = (byBoardType.get(kind)?.length ?? 0) + (byBoardsArray.get(kind)?.length ?? 0);
       if (ACCEPTED_UNCOVERED.has(kind)) {
-        expect(count, `${kind} is in ACCEPTED_UNCOVERED but actually has ${count} examples — remove from the accepted list`).toBe(0);
+        expect(
+          count,
+          `${kind} is in ACCEPTED_UNCOVERED but actually has ${count} examples — remove from the accepted list`,
+        ).toBe(0);
         return;
       }
       expect(
@@ -142,7 +118,6 @@ describe('BoardKind gallery coverage matrix', () => {
       return { kind, total: inBoardType + inBoardsArray, inBoardType, inBoardsArray };
     });
     stats.sort((a, b) => b.total - a.total);
-    // eslint-disable-next-line no-console
     console.log('[board-coverage]', stats.map((s) => `${s.kind}=${s.total}`).join(' '));
     expect(stats.length).toBe(allKinds.length);
   });

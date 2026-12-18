@@ -1,95 +1,44 @@
 # MCU Maker Simulator for VS Code
 
 <p align="left">
-  <img src="https://img.shields.io/badge/MCU%20Maker-v1.2.0-10B981?style=for-the-badge&logo=semanticrelease&logoColor=white" alt="MCU Maker v1.2.0" />
-  <img src="https://img.shields.io/badge/VS%20Code-Extension%20v0.2.0-007ACC?style=for-the-badge&logo=visualstudiocode&logoColor=white" alt="VS Code Extension" />
+  <img src="https://img.shields.io/badge/MCU%20Maker-v1.4.0-10B981?style=for-the-badge&logo=semanticrelease&logoColor=white" alt="MCU Maker v1.4.0" />
+  <img src="https://img.shields.io/badge/VS%20Code-Extension%20v1.4.0-007ACC?style=for-the-badge&logo=visualstudiocode&logoColor=white" alt="VS Code Extension" />
+  <img src="https://img.shields.io/badge/License-GNU%20AGPLv3-2563EB?style=for-the-badge&logo=gnu&logoColor=white" alt="GNU AGPLv3" />
   <img src="https://img.shields.io/badge/Desarrollador-Walther%20Curo%20De%20La%20Cruz-06B6D4?style=for-the-badge&logo=github&logoColor=white" alt="Desarrollador" />
 </p>
 
-Local Arduino, RP2040 and ESP32 simulator inside your editor (part of **MCU Maker Suite v1.2.0**, developed by **Walther Curo De La Cruz**, based on Velxio.dev). Compile
-your sketch, watch it run in a side-by-side WebView, and stream serial
-to the integrated terminal — no board, no USB cable, no separate IDE.
+100% local, offline, and open-source Arduino, ATtiny85, RP2040, and ESP32 simulator inside VS Code (part of **MCU Maker Suite v1.4.0**, developed by **Walther Curo De La Cruz**, based on Velxio.dev). Compile your sketch against the local Rust backend (`mcu-maker-server`), watch it run in a side-by-side WebView, and stream serial UART to the integrated terminal — no cloud account, no subscription, and no internet connection required.
 
 ## Requirements
 
 - VS Code 1.85 or newer.
-- A **Velxio Pro subscription**. A 30-day free trial is included and
-  starts automatically the first time you sign in.
-- An internet connection. The extension validates your subscription
-  before every compile and run; offline use is not supported in the
-  VS Code build. For offline work, use the Velxio Desktop app instead.
+- Local **MCU Maker Suite v1.4.0** installation (Windows or Linux) or compiled `mcu-maker-server` binary with bundled offline cores.
 
-## Getting started
+## Getting Started
 
-1. Install the extension from the marketplace.
-2. Open a folder containing `velxio.toml` or `diagram.json` (or
-   create one with `Velxio: Open Simulator`).
-3. Run **`Velxio: Sign In`** from the command palette. Your browser
-   opens `https://velxio.dev/auth/vscode`; sign in (or create an
-   account), then click **Authorise VS Code**. The page hands a
-   license token back to VS Code via the
-   `vscode://velxio.velxio-simulator/auth` URI scheme.
-4. The status bar in the bottom-left shows **`Velxio: Trial 30d`** (or
-   **`Velxio: Pro`** for paid subscribers). Compile and Run are now
-   enabled.
-
-If your browser blocks the deep-link, or if you'd rather paste the key
-manually, run **`Velxio: Paste License Key`** and enter the
-`vlx_pro_...` / `vlx_trial_...` string from
-[Account → My licenses](https://velxio.dev/account/licenses).
+1. Open a folder containing `mcu_maker.toml` or `diagram.json` (or run **`MCU Maker: Open Simulator`** from the Command Palette).
+2. Pick one of the **9 canonical boards** using **`MCU Maker: Select Board`** (`arduino-uno`, `arduino-nano`, `arduino-mega`, `attiny85`, `raspberry-pi-pico`, `pi-pico-w`, `esp32`, `esp32-s3`, `esp32-c3`).
+3. Run **`MCU Maker: Run Simulation`** (or click the Play icon on `.ino` / `.py` files) to compile locally and start the simulation.
 
 ## Commands
 
 | Command | Description |
 |---|---|
-| `Velxio: Open Simulator`     | Open the side-by-side simulator panel. |
-| `Velxio: Compile Sketch`     | Build the active project (requires Pro). |
-| `Velxio: Run Simulation`     | Compile and start the simulation. |
-| `Velxio: Stop Simulation`    | Stop the current simulation. |
-| `Velxio: Select Board`       | Pick the target board (Arduino Uno, RP2040, ESP32, …). |
-| `Velxio: Sign In`            | Browser-based sign-in via velxio.dev. |
-| `Velxio: Paste License Key`  | Paste a key manually. |
-| `Velxio: Sign Out`           | Forget the stored key. |
-| `Velxio: Show License Status`| Show plan, trial countdown, renewal date. |
+| `MCU Maker: Open Simulator` | Open the side-by-side simulator panel. |
+| `MCU Maker: Compile Sketch` | Compile the active project locally via `mcu-maker-server`. |
+| `MCU Maker: Run Simulation` | Compile and start the simulation offline. |
+| `MCU Maker: Stop Simulation` | Stop the current simulation. |
+| `MCU Maker: Select Board` | Pick one of the 9 official target boards. |
 
 ## Settings
 
 | Setting | Default | Description |
 |---|---|---|
-| `velxio.defaultBoard`     | `arduino-uno`         | Board used when none is configured in `velxio.toml`. |
-| `velxio.autoStartBackend` | `true`                | Auto-start the local compilation backend when needed. |
-| `velxio.backendPort`      | `0`                   | Fixed port for the backend (0 = auto-assign). |
-| `velxio.arduinoCliPath`   | `""`                  | Path to `arduino-cli` (leave empty to auto-detect). |
-| `velxio.licenseApiBase`   | `https://velxio.dev`  | License validation endpoint. **Override only for development.** |
+| `mcu_maker.defaultBoard` | `arduino-uno` | Default board when none is configured in `mcu_maker.toml`. |
+| `mcu_maker.autoStartBackend` | `true` | Automatically start the local Rust compilation backend when needed. |
+| `mcu_maker.backendPort` | `0` | Fixed port for the local backend (`0` = auto-assign / detect). |
+| `mcu_maker.arduinoCliPath` | `""` | Path to `arduino-cli` executable (leave empty to auto-detect bundled offline CLI). |
 
-## Pricing
+## License
 
-- **Free trial** — 30 days, full Velxio Pro features, no credit card.
-- **Pro $15/mo** — unlocks the VS Code extension, the Velxio Desktop
-  app, and the premium components on velxio.dev.
-- **Pro Max $35/mo** — everything in Pro plus the in-app AI assistant
-  and priority simulation queue.
-
-Manage your subscription at <https://velxio.dev/billing>.
-
-## Troubleshooting
-
-- **`Velxio requires an internet connection`** — the extension cannot
-  reach `https://velxio.dev/api/pro/license/validate`. Check your
-  network, VPN, and any corporate proxy.
-- **`Your trial has ended`** — start a Pro subscription at
-  <https://velxio.dev/billing>. Existing trial keys re-activate
-  automatically once the subscription is live.
-- **Status bar shows `Velxio: Sign in`** — run **`Velxio: Sign In`** or
-  **`Velxio: Paste License Key`**.
-- **Deep-link doesn't return to VS Code** — some browsers silently
-  block custom URL schemes. The page shows an **Open VS Code** button
-  as a fallback; click it to retry the deep-link.
-
-## Privacy
-
-The extension sends only your license key + your VS Code version + OS
-arch to `https://velxio.dev` for validation. No sketch contents, file
-paths, or telemetry leave your machine. See the
-[Velxio privacy policy](https://velxio.dev/privacy) for the full
-picture.
+Distributed under the **[GNU Affero General Public License v3.0 (GNU AGPLv3)](LICENSE)**.
