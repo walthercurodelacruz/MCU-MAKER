@@ -301,4 +301,59 @@ describe('routeAroundObstacles — overlapping obstacle slab (seated resistor ba
       expect(inX && inY, `segment (${a.x},${a.y})->(${b.x},${b.y}) crosses the display`).toBe(false);
     }
   });
+
+  it('fans out collinear wires sharing a common pin (GND/5V) into separate parallel lanes', () => {
+    const start = { x: 0, y: 100 };
+    const end2 = { x: 320, y: 100 };
+    const existing = [{ a: { x: 0, y: 100 }, b: { x: 250, y: 100 } }];
+    const corners = routeAroundObstacles(start, end2, [], existing);
+    expect(corners).not.toBeNull();
+    const pts = expandOrthogonalPoints([start, ...corners!, end2]);
+    // Outside the 12px pin stub, no horizontal segment may sit within WIRE_SEPARATION of y=100
+    let overlapOutsideStub = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1];
+      const b = pts[i];
+      if (a.y === b.y && Math.abs(a.y - 100) < WIRE_SEPARATION) {
+        const lo = Math.max(Math.min(a.x, b.x), 12);
+        const hi = Math.min(Math.max(a.x, b.x), 250);
+        overlapOutsideStub += Math.max(0, hi - lo);
+      }
+    }
+    expect(overlapOutsideStub).toBe(0);
+  });
+
+  it('separates a 4-wire parallel bus into 4 non-overlapping lanes', () => {
+    const committed: Array<{
+      id: string;
+      start: { x: number; y: number };
+      end: { x: number; y: number };
+      waypoints: { x: number; y: number }[];
+    }> = [];
+
+    for (let k = 0; k < 4; k++) {
+      const start = { x: 0, y: 100 + k * 3 };
+      const end = { x: 300, y: 100 + k * 3 };
+      const segs = collectWireSegments(committed);
+      const corners = routeAroundObstacles(start, end, [], segs) ?? [];
+      committed.push({ id: `w${k}`, start, end, waypoints: corners });
+    }
+
+    // Check pairwise horizontal main-span y-lanes at x=150: all 4 must be >= WIRE_SEPARATION apart
+    const midYs: number[] = committed.map((w) => {
+      const pts = expandOrthogonalPoints([w.start, ...w.waypoints, w.end]);
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1];
+        const b = pts[i];
+        if (a.y === b.y && Math.min(a.x, b.x) <= 150 && Math.max(a.x, b.x) >= 150) {
+          return a.y;
+        }
+      }
+      return NaN;
+    });
+    const sorted = [...midYs].sort((a, b) => a - b);
+    for (let i = 1; i < sorted.length; i++) {
+      expect(sorted[i] - sorted[i - 1]).toBeGreaterThanOrEqual(WIRE_SEPARATION);
+    }
+  });
 });

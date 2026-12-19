@@ -61,24 +61,47 @@ describe('the .vlx export command', () => {
     expect(handler.slice(0, 600)).toContain('flushChipFileSync()');
   });
 
-  it('is offered in every locale', () => {
+  it('is offered in every locale with the official .mcum extension', () => {
     for (const loc of ['en', 'es', 'pt-br', 'it', 'fr', 'zh-cn', 'de', 'ja', 'ru']) {
       const j = JSON.parse(read(`i18n/locales/${loc}/common2.json`));
       const label = j.editor.toolbar.exportVlxLabel;
       expect(label, `${loc} exportVlxLabel`).toBeTruthy();
-      expect(label, `${loc} names the format`).toContain('.vlx');
+      expect(label, `${loc} names the format`).toContain('.mcum');
     }
   });
 
-  it('produces a payload the importer accepts', async () => {
+  it('produces a .mcum payload the importer accepts (and retains legacy .vlx compatibility)', async () => {
     const blob = buildVlxBlob({ name: 'my-project' });
-    const file = new File([await blob.text()], 'my-project.vlx', { type: 'application/json' });
-    const payload = await parseVlxFile(file);
+    const text = await blob.text();
+    const mcumFile = new File([text], 'my-project.mcum', { type: 'application/json' });
+    const payload = await parseVlxFile(mcumFile);
     expect(payload.boards[0].boardKind).toBe('arduino-uno');
     expect(payload.fileGroups['group-arduino-uno'][0].name).toBe('sketch.ino');
+
+    const legacyFile = new File([text], 'legacy-project.vlx', { type: 'application/json' });
+    const legacyPayload = await parseVlxFile(legacyFile);
+    expect(legacyPayload.boards[0].boardKind).toBe('arduino-uno');
   });
 
-  it('the open dialog still accepts what the export writes', () => {
+  it('the open dialog accepts .mcum as primary and legacy .vlx', () => {
+    expect(PROJECT_FILE_ACCEPT).toContain('.mcum');
     expect(PROJECT_FILE_ACCEPT).toContain('.vlx');
+  });
+
+  it('defaults to Spanish (es), renames Account menu to Idioma, and updates Help links', async () => {
+    const { DEFAULT_LOCALE, LOCALES } = await import('../i18n/config');
+    expect(DEFAULT_LOCALE).toBe('es');
+    expect(LOCALES[0]).toBe('es');
+
+    const menuSrc = read('components/editor/EditorMenuBar.tsx');
+    expect(menuSrc).toContain("{menu('account', t('editor.menu.language', 'Idioma'), [])}");
+    expect(menuSrc).not.toContain('discord.gg');
+    expect(menuSrc).not.toContain('/pricing');
+    expect(menuSrc).toContain('GITHUB_README_URL');
+    expect(menuSrc).toContain('BLOG_URL');
+
+    const projSrc = read('config/project.ts');
+    expect(projSrc).toContain('https://blog.walthercuro.com/');
+    expect(projSrc).toContain("PROJECT_FILE_EXTENSION = '.mcum'");
   });
 });

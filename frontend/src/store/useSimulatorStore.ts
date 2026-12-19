@@ -54,6 +54,7 @@ import { computeWireSplit } from '../utils/wireSplit';
 import { generateUUID } from '../utils/uuid';
 import {
   routeAroundObstacles,
+  collectBoardRects,
   collectComponentObstacles,
   collectComponentRects,
   collectWireSegments,
@@ -4419,7 +4420,11 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
             routedPreview = routeAroundObstacles(
               { x: wip.startEndpoint.x, y: wip.startEndpoint.y },
               { x, y },
-              collectComponentObstacles(state.components, [wip.startEndpoint.componentId]),
+              collectComponentObstacles(
+                state.components,
+                [wip.startEndpoint.componentId],
+                state.boards,
+              ),
               collectWireSegments(state.wires),
             );
           }
@@ -4467,10 +4472,11 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
         routed = routeAroundObstacles(
           { x: startEndpoint.x, y: startEndpoint.y },
           { x: endpoint.x, y: endpoint.y },
-          collectComponentObstacles(state.components, [
-            startEndpoint.componentId,
-            endpoint.componentId,
-          ]),
+          collectComponentObstacles(
+            state.components,
+            [startEndpoint.componentId, endpoint.componentId],
+            state.boards,
+          ),
           collectWireSegments(state.wires),
         );
       }
@@ -4656,29 +4662,48 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
       // tidy side-by-side bus instead of a shuffle of overlaps.
       if (updatedWires.some((w) => w.autoRouted && !w.bb)) {
         const rectsById = collectComponentRects(state.components);
+        const boardRects = collectBoardRects(state.boards);
+        // Route shortest Manhattan-span wires first against only fixed manual
+        // wires + already-routed autoRouted wires (never unrouted placeholders),
+        // producing clean nested parallel buses without artificial detours.
+        const committedWires = updatedWires.filter((w) => !w.autoRouted && !w.bb);
+        const autoIndices: number[] = [];
         for (let i = 0; i < updatedWires.length; i++) {
+          if (updatedWires[i].autoRouted && !updatedWires[i].bb) {
+            autoIndices.push(i);
+          }
+        }
+        autoIndices.sort((ia, ib) => {
+          const wa = updatedWires[ia];
+          const wb = updatedWires[ib];
+          const da = Math.abs(wa.end.x - wa.start.x) + Math.abs(wa.end.y - wa.start.y);
+          const db = Math.abs(wb.end.x - wb.start.x) + Math.abs(wb.end.y - wb.start.y);
+          return da !== db ? da - db : ia - ib;
+        });
+
+        for (const i of autoIndices) {
           const wire = updatedWires[i];
-          if (!wire.autoRouted || wire.bb) continue;
-          const rects = rectsById
-            .filter((r) => r.id !== wire.start.componentId && r.id !== wire.end.componentId)
+          const compRects = rectsById
+            .filter(
+              (r) =>
+                (r.id !== wire.start.componentId && r.id !== wire.end.componentId) ||
+                (r.rect.w >= 48 && r.rect.h >= 32),
+            )
             .map((r) => r.rect);
+          const rects = [...compRects, ...boardRects];
           const routed = routeAroundObstacles(
             { x: wire.start.x, y: wire.start.y },
             { x: wire.end.x, y: wire.end.y },
             rects,
-            collectWireSegments(updatedWires, wire.id),
+            collectWireSegments(committedWires, wire.id),
           );
           // routed === null means the PREVIEW elbow (longer-axis-first) is
-          // clear — so that exact elbow must be materialised. Storing []
-          // instead renders the implicit horizontal-first corner, a
-          // DIFFERENT elbow the router never checked: three agent wires
-          // shipped crossing a display that way while their checked route
-          // was clean.
+          // clear — so that exact elbow must be materialised.
           const elbow =
             routed === null
               ? previewElbow({ x: wire.start.x, y: wire.start.y }, wire.end.x, wire.end.y)
               : null;
-          updatedWires[i] = {
+          const nextWire = {
             ...wire,
             waypoints: normalizeWireWaypoints(
               { x: wire.start.x, y: wire.start.y },
@@ -4686,6 +4711,8 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
               { x: wire.end.x, y: wire.end.y },
             ),
           };
+          updatedWires[i] = nextWire;
+          committedWires.push(nextWire);
         }
       }
 

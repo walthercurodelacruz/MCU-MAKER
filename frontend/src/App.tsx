@@ -71,9 +71,13 @@ const ROUTES: { path: string; element: ReactElement; index?: boolean }[] = [
  * keeps the canonical no-prefix English URLs (good for SEO) while handling the
  * guessed ones gracefully.
  */
-function EnPrefixRedirect() {
+/**
+ * The default locale (Spanish, `es`) is served at the root with NO `/es` prefix.
+ * Redirect explicit `/es/...` paths to the canonical prefix-free root path.
+ */
+function EsPrefixRedirect() {
   const { pathname, search, hash } = useLocation();
-  const stripped = pathname.replace(/^\/en(?=\/|$)/, '');
+  const stripped = pathname.replace(/^\/es(?=\/|$)/, '');
   return <Navigate to={(stripped || '/') + search + hash} replace />;
 }
 
@@ -134,9 +138,9 @@ function App() {
             </Route>
           ))}
 
-          {/* `/en/...` is the default locale spelled out — redirect to the
+          {/* `/es/...` is the default locale spelled out — redirect to the
               canonical prefix-free path instead of rendering a blank page. */}
-          <Route path="/en/*" element={<EnPrefixRedirect />} />
+          <Route path="/es/*" element={<EsPrefixRedirect />} />
         </Routes>
       </LocaleSync>
       {/* Global alert() replacement — opened from anywhere (React or plain

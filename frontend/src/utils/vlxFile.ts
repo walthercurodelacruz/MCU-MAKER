@@ -35,6 +35,7 @@ import type { Wire } from '../types/wire';
 import { useEditorStore, chipFileGroupId } from '../store/useEditorStore';
 import { useSimulatorStore } from '../store/useSimulatorStore';
 import { useProjectStore } from '../store/useProjectStore';
+import { PROJECT_FILE_EXTENSION } from '../config/project';
 
 const VLX_FORMAT = 'mcu-maker-project';
 const VLX_VERSION = 1;
@@ -139,12 +140,13 @@ export function buildVlxBlob(opts: { name?: string } = {}): Blob {
 
 /** Sanitise a filename: keep letters, digits, dashes, dots, underscores. */
 function safeFilename(name?: string): string {
-  const base = (name ?? 'mcu-maker-project').trim() || 'mcu-maker-project';
-  const cleaned = base
+  const raw = (name ?? 'mcu-maker-project').trim() || 'mcu-maker-project';
+  const stripped = raw.replace(/\.(mcum|vlx)$/i, '');
+  const cleaned = stripped
     .replace(/[^a-zA-Z0-9._-]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 80);
-  return `${cleaned || 'mcu-maker-project'}.vlx`;
+  return `${cleaned || 'mcu-maker-project'}${PROJECT_FILE_EXTENSION}`;
 }
 
 /**
@@ -202,7 +204,7 @@ function validatePayload(data: unknown): VlxPayload {
   }
   if (data.version > VLX_VERSION) {
     throw new VlxParseError(
-      `This file uses .vlx format version ${data.version}, but this MCU Maker supports up to v${VLX_VERSION}. Update MCU Maker to open it.`,
+      `This file uses ${PROJECT_FILE_EXTENSION} format version ${data.version}, but this MCU Maker supports up to v${VLX_VERSION}. Update MCU Maker to open it.`,
     );
   }
   if (!Array.isArray(data.boards)) {

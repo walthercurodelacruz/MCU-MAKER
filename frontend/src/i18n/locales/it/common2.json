@@ -21,7 +21,7 @@
         "title": "Cerca e installa librerie Arduino",
         "label": "Librerie"
       },
-      "import": "Importa progetto (.vlx MCU Maker o .zip Wokwi)",
+      "import": "Importa progetto (.mcum MCU Maker o .zip Wokwi)",
       "export": "Esporta il progetto corrente come file .zip",
       "uploadFirmware": "Carica firmware (.hex, .bin, .elf, .ihex) per bypassare la compilazione",
       "toggleConsole": "Attiva/Disattiva console di output",
@@ -33,7 +33,7 @@
       "exportBom": "Esporta distinta base (CSV — Pro)",
       "exportScreenshot": "Esporta schema come immagine (PNG — Pro)",
       "importLabel": "Importa progetto",
-      "exportVlxLabel": "Esporta progetto (.vlx)",
+      "exportVlxLabel": "Esporta progetto (.mcum)",
       "exportLabel": "Esporta progetto (.zip)",
       "exportBomLabel": "Distinta base (CSV)",
       "exportScreenshotLabel": "Immagine dello schema (PNG)",

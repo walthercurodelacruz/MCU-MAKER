@@ -40,6 +40,8 @@ pub struct CompileRequest {
     pub custom_wifi_ssids: Option<Vec<String>>,
     #[serde(default)]
     pub initiated_by: Option<String>,
+    #[serde(default)]
+    pub skip_cache: bool,
 }
 
 impl CompileRequest {
@@ -198,16 +200,18 @@ impl CompileService {
         let salt = format!("v4:{}:{}:{}", wifi_cfg.ssid, wifi_cfg.universal_redirect, wifi_cfg.virtual_ap_name);
         let cache_key = Self::compute_cache_key(&files, &board, &salt);
 
-        if let Some(cached) = self.load_cached(&cache_key).await {
-            info!("Cache hit for board {} (key: {})", board, &cache_key[..12]);
-            if let Some(ref tx) = progress_tx {
-                let _ = tx.send(CompileProgressEvent {
-                    line: Some(format!("Caché SHA-256 encontrada para {}", board)),
-                    stage: Some("packaging".to_string()),
-                    progress: Some(1.0),
-                });
+        if !req.skip_cache {
+            if let Some(cached) = self.load_cached(&cache_key).await {
+                info!("Cache hit for board {} (key: {})", board, &cache_key[..12]);
+                if let Some(ref tx) = progress_tx {
+                    let _ = tx.send(CompileProgressEvent {
+                        line: Some(format!("Caché SHA-256 encontrada para {}", board)),
+                        stage: Some("packaging".to_string()),
+                        progress: Some(1.0),
+                    });
+                }
+                return cached;
             }
-            return cached;
         }
 
         let _user_compile_guard = (req.initiated_by.as_deref() != Some("warmup"))
@@ -252,25 +256,27 @@ impl CompileService {
             wifi_cfg.ssid, wifi_cfg.universal_redirect, wifi_cfg.virtual_ap_name
         );
         let cache_key = Self::compute_cache_key(&files, &board, &salt);
-        if let Some(cached) = self.load_cached(&cache_key).await {
-            info!(
-                "Instant async cache hit for board {} (key: {})",
-                board,
-                &cache_key[..12]
-            );
-            let done_status = AsyncJobStatus {
-                job_id: job_id.clone(),
-                state: "done".to_string(),
-                stage: Some("done".to_string()),
-                progress: Some(1.0),
-                started_at: now,
-                stdout: format!("Caché SHA-256 encontrada para {board}"),
-                result: Some(cached),
-                error: None,
-            };
-            let mut jobs = self.jobs.write().await;
-            jobs.insert(job_id.clone(), done_status);
-            return job_id;
+        if !req.skip_cache {
+            if let Some(cached) = self.load_cached(&cache_key).await {
+                info!(
+                    "Instant async cache hit for board {} (key: {})",
+                    board,
+                    &cache_key[..12]
+                );
+                let done_status = AsyncJobStatus {
+                    job_id: job_id.clone(),
+                    state: "done".to_string(),
+                    stage: Some("done".to_string()),
+                    progress: Some(1.0),
+                    started_at: now,
+                    stdout: format!("Caché SHA-256 encontrada para {board}"),
+                    result: Some(cached),
+                    error: None,
+                };
+                let mut jobs = self.jobs.write().await;
+                jobs.insert(job_id.clone(), done_status);
+                return job_id;
+            }
         }
 
         let initial_status = AsyncJobStatus {
@@ -458,5 +464,57 @@ mod tests {
 
         svc.clear_cache().await;
         assert!(svc.load_cached(&key).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn test_skip_cache_bypasses_artifact_cache() {
+        let temp = tempfile::tempdir().unwrap();
+        let cli = Arc::new(ArduinoCLIService::new(Some("nonexistent-cli-binary".to_string())));
+        let svc = CompileService::new(cli, temp.path().to_path_buf());
+        let files = vec![SketchFile {
+            name: "sketch.ino".to_string(),
+            content: "// unique-skip-cache-test\nvoid setup(){} void loop(){}".to_string(),
+        }];
+        let wifi_cfg = super::super::wifi_config::WiFiConfig::load();
+        let salt = format!(
+            "v4:{}:{}:{}",
+            wifi_cfg.ssid, wifi_cfg.universal_redirect, wifi_cfg.virtual_ap_name
+        );
+        let key = CompileService::compute_cache_key(&files, "arduino:avr:uno", &salt);
+        let sample = CompileResult {
+            success: true,
+            hex_content: Some(":00000001FF".to_string()),
+            binary_content: None,
+            binary_type: None,
+            uf2_content: None,
+            has_wifi: Some(false),
+            stdout: "cached".to_string(),
+            stderr: String::new(),
+            error: None,
+            error_kind: None,
+        };
+        svc.save_cached(&key, &sample).await;
+
+        // Normal request hits SHA-256 cache without invoking nonexistent CLI
+        let hit = svc
+            .execute_compile(CompileRequest {
+                files: Some(files.clone()),
+                board: Some("arduino:avr:uno".to_string()),
+                skip_cache: false,
+                ..Default::default()
+            })
+            .await;
+        assert!(hit.success);
+
+        // Warmup/forced request with skip_cache=true bypasses SHA-256 cache and invokes CLI
+        let bypassed = svc
+            .execute_compile(CompileRequest {
+                files: Some(files),
+                board: Some("arduino:avr:uno".to_string()),
+                skip_cache: true,
+                ..Default::default()
+            })
+            .await;
+        assert!(!bypassed.success);
     }
 }

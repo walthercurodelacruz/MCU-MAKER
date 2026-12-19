@@ -21,7 +21,7 @@
         "title": "搜索并安装 Arduino 库",
         "label": "库"
       },
-      "import": "导入项目 (.vlx MCU Maker 或 .zip Wokwi)",
+      "import": "导入项目 (.mcum MCU Maker 或 .zip Wokwi)",
       "export": "将当前项目导出为 .zip 文件",
       "uploadFirmware": "上传固件 (.hex, .bin, .elf, .ihex) 以跳过编译",
       "toggleConsole": "切换输出控制台",
@@ -33,7 +33,7 @@
       "exportBom": "导出物料清单 (CSV — Pro)",
       "exportScreenshot": "导出原理图为图片 (PNG — Pro)",
       "importLabel": "导入项目",
-      "exportVlxLabel": "导出项目 (.vlx)",
+      "exportVlxLabel": "导出项目 (.mcum)",
       "exportLabel": "导出项目 (.zip)",
       "exportBomLabel": "物料清单 (CSV)",
       "exportScreenshotLabel": "原理图图片 (PNG)",

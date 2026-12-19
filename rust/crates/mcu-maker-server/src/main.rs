@@ -250,6 +250,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
     write_server_port_file(config.port);
+    warmup.maybe_auto_start().await;
     warmup.spawn_idle_accelerator();
     axum::serve(
         listener,

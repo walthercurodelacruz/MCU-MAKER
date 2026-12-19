@@ -219,6 +219,19 @@ pub fn board_libs_warmed_marker(board_fqbn: &str) -> Option<PathBuf> {
     Some(slot.join("core_libs_v1.ok"))
 }
 
+/// Removes the persistent build cache slot (`build/`, `src/`, and `core_libs_v1.ok`) for a board FQBN
+/// so a forced warmup recompiles `core.a`, `build.options.json`, and core libraries cleanly from scratch.
+pub fn purge_board_build_cache(board_fqbn: &str) {
+    let Some(base) = persistent_build_cache_root() else {
+        return;
+    };
+    let eff = effective_board_fqbn(board_fqbn);
+    let slot = base.join(format!("{}__sketch", sanitize_cache_token(&eff)));
+    if slot.exists() {
+        let _ = std::fs::remove_dir_all(&slot);
+    }
+}
+
 fn collect_files_recursive(root: &Path, dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(rd) = std::fs::read_dir(dir) else {
         return;

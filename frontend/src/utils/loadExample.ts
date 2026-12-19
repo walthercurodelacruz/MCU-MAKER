@@ -265,6 +265,7 @@ export async function loadExample(
         end: { componentId: wire.end.componentId, pinName: wire.end.pinName, x: 0, y: 0 },
         color: wire.color,
         waypoints: [],
+        autoRouted: true,
       })),
     );
     recalculateAllWirePositions();
@@ -422,6 +423,7 @@ export async function loadExample(
         },
         color: wire.color,
         waypoints: [],
+        autoRouted: true,
       })),
     );
     recalculateAllWirePositions();

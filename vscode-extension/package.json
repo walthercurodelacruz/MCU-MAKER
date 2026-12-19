@@ -30,6 +30,7 @@
     "electronics"
   ],
   "activationEvents": [
+    "workspaceContains:**/*.mcum",
     "workspaceContains:mcu_maker.toml",
     "workspaceContains:diagram.json",
     "onUri"
@@ -113,6 +114,14 @@
         }
       }
     },
+    "languages": [
+      {
+        "id": "json",
+        "extensions": [
+          ".mcum"
+        ]
+      }
+    ],
     "jsonValidation": [
       {
         "fileMatch": "diagram.json",

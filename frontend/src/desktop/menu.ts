@@ -142,7 +142,7 @@ function setLocale(locale: string): void {
 function pickAndImportVlx(): void {
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = '.vlx,application/json';
+  input.accept = '.mcum,.vlx,application/json';
   input.style.display = 'none';
   document.body.appendChild(input);
   input.addEventListener('change', async () => {
@@ -151,7 +151,7 @@ function pickAndImportVlx(): void {
       try {
         await importVlxFile(file);
       } catch (err) {
-        showMessageDialog(`Failed to open .vlx: ${describeError(err)}`, {
+        showMessageDialog(`Failed to open .mcum: ${describeError(err)}`, {
           kind: 'error',
         });
       }

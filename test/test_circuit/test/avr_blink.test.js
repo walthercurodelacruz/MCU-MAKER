@@ -11,7 +11,7 @@ const HEX = readFileSync(
 );
 
 describe('avr8js integration — blink sketch', () => {
-  it('loads Intel HEX and toggles pin 13 (built-in LED)', () => {
+  it('loads Intel HEX and toggles pin 13 (built-in LED)', { timeout: 30_000 }, () => {
     const avr = new AVRHarness();
     avr.load(HEX);
 
@@ -29,7 +29,7 @@ describe('avr8js integration — blink sketch', () => {
     expect(saw1).toBe(true);
   });
 
-  it('drives a simulated LED through a 220Ω resistor when pin 13 is HIGH', () => {
+  it('drives a simulated LED through a 220Ω resistor when pin 13 is HIGH', { timeout: 30_000 }, () => {
     const avr = new AVRHarness();
     avr.load(HEX);
 

@@ -644,7 +644,7 @@ export async function importFromWokwiZip(file: File): Promise<ImportResult> {
       end: { componentId: endId, pinName: normalizedEndPin, x: 0, y: 0 },
       waypoints: [],
       color: isSeating ? '#000000' : colorToHex(color),
-      ...(isSeating ? { bb: true as const } : {}),
+      ...(isSeating ? { bb: true as const } : { autoRouted: true }),
     };
   });
 

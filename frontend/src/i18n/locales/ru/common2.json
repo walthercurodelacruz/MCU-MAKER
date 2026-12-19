@@ -21,7 +21,7 @@
         "title": "Поиск и установка библиотек Arduino",
         "label": "Библиотеки"
       },
-      "import": "Импорт проекта (.vlx MCU Maker или .zip Wokwi)",
+      "import": "Импорт проекта (.mcum MCU Maker или .zip Wokwi)",
       "export": "Экспорт текущего проекта в .zip",
       "uploadFirmware": "Загрузить прошивку (.hex, .bin, .elf, .ihex) для обхода компиляции",
       "toggleConsole": "Переключить консоль вывода",
@@ -33,7 +33,7 @@
       "exportBom": "Экспорт спецификации (CSV — Pro)",
       "exportScreenshot": "Экспорт схемы как изображение (PNG — Pro)",
       "importLabel": "Импортировать проект",
-      "exportVlxLabel": "Экспортировать проект (.vlx)",
+      "exportVlxLabel": "Экспортировать проект (.mcum)",
       "exportLabel": "Экспортировать проект (.zip)",
       "exportBomLabel": "Спецификация (CSV)",
       "exportScreenshotLabel": "Изображение схемы (PNG)",

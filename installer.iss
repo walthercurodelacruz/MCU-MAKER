@@ -60,6 +60,7 @@ WizardStyle=modern
 ; Desinstalador limpio
 UninstallDisplayIcon={app}\mcu-maker.ico
 UninstallDisplayName={#MyAppName}
+ChangesAssociations=yes
 
 [Languages]
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
@@ -114,11 +115,19 @@ Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "
 Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\mcu-maker.ico"; Tasks: desktopicon; Comment: "MCU Maker — Plataforma Abierta de Simulación de Microcontroladores"
 
+[Registry]
+; Asociacion oficial de la extension .mcum (Proyecto de MCU Maker)
+Root: HKA; Subkey: "Software\Classes\.mcum"; ValueType: string; ValueName: ""; ValueData: "MCUMaker.Project"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.mcum"; ValueType: string; ValueName: "Content Type"; ValueData: "application/x-mcu-maker+json"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\MCUMaker.Project"; ValueType: string; ValueName: ""; ValueData: "Proyecto de MCU Maker (.mcum)"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\MCUMaker.Project\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\mcu-maker.ico,0"
+Root: HKA; Subkey: "Software\Classes\MCUMaker.Project\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"""
+
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
-#if Str(BUNDLE_CORES) == "1"
 [Code]
+#if Str(BUNDLE_CORES) == "1"
 function GetArduinoDataDir(Param: String): String;
 begin
   if IsAdminInstallMode then
@@ -127,3 +136,14 @@ begin
     Result := ExpandConstant('{localappdata}\mcu-a15');
 end;
 #endif
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+begin
+  Exec('taskkill.exe', '/F /IM mcu-maker-launcher.exe /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec('taskkill.exe', '/F /IM mcu-maker-server.exe /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec('taskkill.exe', '/F /IM mcu-maker-worker.exe /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec('taskkill.exe', '/F /IM mcu-maker-ide-bridge.exe /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Result := '';
+end;

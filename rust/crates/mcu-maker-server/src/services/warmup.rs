@@ -7,8 +7,8 @@ use tokio::sync::{watch, RwLock};
 use tracing::{info, warn};
 
 use super::arduino_cli::{
-    active_user_compiles, board_libs_warmed_marker, is_board_core_warmed, ArduinoCLIService,
-    SketchFile,
+    active_user_compiles, board_libs_warmed_marker, is_board_core_warmed,
+    purge_board_build_cache, ArduinoCLIService, SketchFile,
 };
 use super::compile::{CompileRequest, CompileService};
 
@@ -82,6 +82,20 @@ pub struct WarmupService {
     status: Arc<RwLock<WarmupStatus>>,
     running: Arc<AtomicBool>,
     cancel_tx: Arc<RwLock<Option<watch::Sender<bool>>>>,
+    started_at: Arc<RwLock<Option<std::time::Instant>>>,
+}
+
+fn recompute_counts(st: &mut WarmupStatus) {
+    let completed = st.boards.iter().filter(|b| b.status == "done").count();
+    let failed = st.boards.iter().filter(|b| b.status == "error").count();
+    st.completed = completed;
+    st.failed = failed;
+    st.progress = if st.total == 0 {
+        1.0
+    } else {
+        ((completed + failed) as f32 / st.total as f32).clamp(0.0, 1.0)
+    };
+    st.needs_warmup = completed < st.total;
 }
 
 impl WarmupService {
@@ -93,6 +107,7 @@ impl WarmupService {
             status: Arc::new(RwLock::new(initial)),
             running: Arc::new(AtomicBool::new(false)),
             cancel_tx: Arc::new(RwLock::new(None)),
+            started_at: Arc::new(RwLock::new(None)),
         }
     }
 
@@ -238,14 +253,33 @@ impl WarmupService {
 
     pub async fn get_status(&self) -> WarmupStatus {
         let mut st = self.status.read().await.clone();
-        // Refresh disk state when idle so manual cache clears or normal compilations are reflected
-        if st.state == "idle" || st.state == "done" {
+        if st.state == "running" {
+            if let Some(t0) = *self.started_at.read().await {
+                st.elapsed_secs = t0.elapsed().as_secs_f32();
+            }
+        } else if st.state == "idle" || st.state == "done" {
+            // Refresh disk state when idle so manual cache clears or normal compilations are reflected
             let fresh = Self::inspect_initial_status();
             if st.state == "idle" || fresh.completed != st.completed {
                 st = fresh;
             }
         }
         st
+    }
+
+    /// Automatically begins non-forced board warmup on server startup when uncompiled boards exist,
+    /// unless explicitly disabled via `MCU_MAKER_DISABLE_AUTO_WARMUP=1`.
+    pub async fn maybe_auto_start(&self) {
+        let disabled = std::env::var("MCU_MAKER_DISABLE_AUTO_WARMUP")
+            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+            .unwrap_or(false);
+        if disabled {
+            return;
+        }
+        if Self::inspect_initial_status().needs_warmup {
+            info!("Startup detected uncompiled boards; auto-starting warmup...");
+            let _ = self.start(false).await;
+        }
     }
 
     pub async fn start(&self, force: bool) -> WarmupStatus {
@@ -255,6 +289,12 @@ impl WarmupService {
             .is_err()
         {
             return self.status.read().await.clone();
+        }
+
+        let overall_start = std::time::Instant::now();
+        {
+            let mut t0_guard = self.started_at.write().await;
+            *t0_guard = Some(overall_start);
         }
 
         let (cancel_tx, mut cancel_rx) = watch::channel(false);
@@ -303,7 +343,6 @@ impl WarmupService {
         let running_arc = self.running.clone();
 
         tokio::spawn(async move {
-            let overall_start = std::time::Instant::now();
             let warmup_sketch = vec![SketchFile {
                 name: "sketch.ino".to_string(),
                 content: DEFAULT_EDITOR_SKETCH.to_string(),
@@ -331,6 +370,7 @@ impl WarmupService {
                     if let Some(item) = st.boards.get_mut(idx) {
                         item.status = "done".to_string();
                     }
+                    recompute_counts(&mut st);
                     st.elapsed_secs = overall_start.elapsed().as_secs_f32();
                     continue;
                 }
@@ -352,12 +392,19 @@ impl WarmupService {
                     st.elapsed_secs = overall_start.elapsed().as_secs_f32();
                 }
 
+                if force {
+                    purge_board_build_cache(fqbn);
+                }
+
                 info!("Warming up core & starter cache for {} ({})...", name, fqbn);
                 let board_start = std::time::Instant::now();
                 let req = CompileRequest {
                     files: Some(warmup_sketch.clone()),
                     board: Some((*fqbn).to_string()),
                     initiated_by: Some("warmup".to_string()),
+                    // Bypass prebuilt SHA-256 artifact JSON whenever core.a is missing or forced,
+                    // so arduino-cli actually runs and compiles core.a + build.options.json on disk.
+                    skip_cache: force || !is_board_core_warmed(fqbn),
                     ..Default::default()
                 };
 
@@ -386,14 +433,23 @@ impl WarmupService {
                 let board_secs = board_start.elapsed().as_secs_f32();
                 let mut st = status_arc.write().await;
                 match compile_outcome {
-                    Some(Ok(res)) if res.success => {
+                    Some(Ok(res)) if res.success && is_board_core_warmed(fqbn) => {
                         info!("Warmup OK for {} in {:.1}s", name, board_secs);
                         if let Some(item) = st.boards.get_mut(idx) {
                             item.status = "done".to_string();
                             item.elapsed_secs = Some(board_secs);
                             item.error = None;
                         }
-                        st.completed += 1;
+                    }
+                    Some(Ok(res)) if res.success => {
+                        let msg =
+                            "La compilación terminó sin generar core.a en la caché local".to_string();
+                        warn!("Warmup incomplete for {}: {}", name, msg);
+                        if let Some(item) = st.boards.get_mut(idx) {
+                            item.status = "error".to_string();
+                            item.elapsed_secs = Some(board_secs);
+                            item.error = Some(msg);
+                        }
                     }
                     Some(Ok(res)) => {
                         let msg = res
@@ -405,7 +461,6 @@ impl WarmupService {
                             item.elapsed_secs = Some(board_secs);
                             item.error = Some(msg);
                         }
-                        st.failed += 1;
                     }
                     Some(Err(err)) => {
                         warn!("Warmup error for {}: {}", name, err);
@@ -414,17 +469,11 @@ impl WarmupService {
                             item.elapsed_secs = Some(board_secs);
                             item.error = Some(err);
                         }
-                        st.failed += 1;
                     }
                     None => {}
                 }
 
-                let processed = st.completed + st.failed;
-                st.progress = if st.total == 0 {
-                    1.0
-                } else {
-                    (processed as f32 / st.total as f32).clamp(0.0, 1.0)
-                };
+                recompute_counts(&mut st);
                 st.elapsed_secs = overall_start.elapsed().as_secs_f32();
             }
 
@@ -503,5 +552,44 @@ mod tests {
         assert!(WARMUP_BOARDS.iter().any(|(_, f)| *f == "esp32:esp32:esp32"));
         assert!(WARMUP_BOARDS.iter().any(|(_, f)| *f == "esp32:esp32:esp32s3"));
         assert!(WARMUP_BOARDS.iter().any(|(_, f)| *f == "esp32:esp32:esp32c3"));
+    }
+
+    #[test]
+    fn test_recompute_counts_prevents_double_counting_and_tracks_progress() {
+        let mut st = WarmupStatus {
+            state: "running".to_string(),
+            completed: 3,
+            failed: 0,
+            total: 9,
+            progress: 0.0,
+            current_board: None,
+            elapsed_secs: 0.0,
+            needs_warmup: true,
+            boards: (0..9)
+                .map(|i| BoardWarmupItem {
+                    name: format!("Board {}", i),
+                    fqbn: format!("pkg:arch:b{}", i),
+                    status: if i < 4 { "done" } else if i == 4 { "error" } else { "pending" }
+                        .to_string(),
+                    elapsed_secs: None,
+                    error: None,
+                })
+                .collect(),
+        };
+
+        recompute_counts(&mut st);
+        assert_eq!(st.completed, 4);
+        assert_eq!(st.failed, 1);
+        assert!(st.needs_warmup);
+        assert!((st.progress - (5.0 / 9.0)).abs() < 1e-5);
+
+        for b in &mut st.boards {
+            b.status = "done".to_string();
+        }
+        recompute_counts(&mut st);
+        assert_eq!(st.completed, 9);
+        assert_eq!(st.failed, 0);
+        assert!(!st.needs_warmup);
+        assert!((st.progress - 1.0).abs() < 1e-6);
     }
 }
