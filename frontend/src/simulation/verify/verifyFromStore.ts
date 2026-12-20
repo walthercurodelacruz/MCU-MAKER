@@ -72,8 +72,18 @@ export function buildPreflightSnapshot(state: PreflightState): PreflightSnapshot
   // "don't block".
   const bareWires: Wire[] = state.wires.map((w) => ({
     id: w.id,
-    start: { componentId: w.start.componentId, pinName: w.start.pinName },
-    end: { componentId: w.end.componentId, pinName: w.end.pinName },
+    start: {
+      componentId: w.start.componentId,
+      pinName: w.start.pinName,
+      x: (w.start as { x?: number }).x ?? 0,
+      y: (w.start as { y?: number }).y ?? 0,
+    },
+    end: {
+      componentId: w.end.componentId,
+      pinName: w.end.pinName,
+      x: (w.end as { x?: number }).x ?? 0,
+      y: (w.end as { y?: number }).y ?? 0,
+    },
     color: (w as { color?: string }).color ?? '#666',
     waypoints: (w as { waypoints?: Wire['waypoints'] }).waypoints ?? [],
   }));

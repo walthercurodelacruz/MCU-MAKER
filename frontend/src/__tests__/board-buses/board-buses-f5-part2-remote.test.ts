@@ -175,7 +175,7 @@ describe('QEMU boards: a target the worker has no model of', () => {
 
   it('STM32: the same rule on its controllers', () => {
     const seen = diagnostics();
-    const id = useSimulatorStore.getState().addBoard('stm32-bluepill', 0, 0);
+    const id = useSimulatorStore.getState().addBoard('stm32-bluepill' as never, 0, 0);
     target(id, 'tab-only', 'PB7', 'PB6');
     target(id, 'mpu', 'PB11', 'PB10', 'mpu6050');
     const missing = seen.filter((d) => d.code === 'bus-remote-responder-missing');

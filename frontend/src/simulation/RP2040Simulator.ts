@@ -114,38 +114,42 @@ export class IdleSpinDetector {
   private loopTarget = -1;
   private iters = 0;
   private gpioAtLastIter = -1;
+  private readonly threshold: number;
+  private readonly maxStride: number;
+  /**
+   * How wide the loop body may be, in bytes of PC range, and still count as
+   * an idle spin.
+   *
+   * A `delay()` that polls the timer is a handful of instructions. An
+   * INTERPRETER's dispatch loop also closes the same backward branch over and
+   * over with no GPIO change — MicroPython's does — but it is hundreds of
+   * bytes wide and it is doing real work. Eliding that does not skip the
+   * work, it only races the clock ahead of it: on BadgeOS the guest executed
+   * 107 k instructions per second of guest time instead of 1.4 M, so the
+   * badge took ten times longer to reach its menu.
+   *
+   * 128 bytes is comfortably more than any busy-wait and comfortably less
+   * than a bytecode dispatch.
+   */
+  private readonly maxLoopSpan: number;
+  /**
+   * How many instructions one iteration may take and still be a busy-wait.
+   *
+   * The PC-span test above is necessary and not sufficient: an interpreter's
+   * dispatch can be tight in ADDRESS and long in WORK, and a loop that is
+   * really executing bytecode must never have its clock jumped over. A
+   * `delay()` iteration is a handful of instructions — read the timer,
+   * compare, branch. Twenty-four leaves room for the compare-and-branch
+   * variants without admitting a VM.
+   */
+  private readonly maxIterInstructions: number;
 
-  constructor(
-    private readonly threshold = 32,
-    private readonly maxStride = 256,
-    /**
-     * How wide the loop body may be, in bytes of PC range, and still count as
-     * an idle spin.
-     *
-     * A `delay()` that polls the timer is a handful of instructions. An
-     * INTERPRETER's dispatch loop also closes the same backward branch over and
-     * over with no GPIO change — MicroPython's does — but it is hundreds of
-     * bytes wide and it is doing real work. Eliding that does not skip the
-     * work, it only races the clock ahead of it: on BadgeOS the guest executed
-     * 107 k instructions per second of guest time instead of 1.4 M, so the
-     * badge took ten times longer to reach its menu.
-     *
-     * 128 bytes is comfortably more than any busy-wait and comfortably less
-     * than a bytecode dispatch.
-     */
-    private readonly maxLoopSpan = 128,
-    /**
-     * How many instructions one iteration may take and still be a busy-wait.
-     *
-     * The PC-span test above is necessary and not sufficient: an interpreter's
-     * dispatch can be tight in ADDRESS and long in WORK, and a loop that is
-     * really executing bytecode must never have its clock jumped over. A
-     * `delay()` iteration is a handful of instructions — read the timer,
-     * compare, branch. Twenty-four leaves room for the compare-and-branch
-     * variants without admitting a VM.
-     */
-    private readonly maxIterInstructions = 24,
-  ) {}
+  constructor(threshold = 32, maxStride = 256, maxLoopSpan = 128, maxIterInstructions = 24) {
+    this.threshold = threshold;
+    this.maxStride = maxStride;
+    this.maxLoopSpan = maxLoopSpan;
+    this.maxIterInstructions = maxIterInstructions;
+  }
 
   /** Widest PC seen since this loop started, so a big loop body can be told
    *  from a tight spin. */
@@ -1351,7 +1355,7 @@ export class RP2040Simulator implements LineCapable, BusCapableSimulator {
     if (!baud || baud <= 0) return;
 
     const txPin = this.rp2040UartTxPin(uartIdx);
-    const dataBits = uart.bitsPerChar;
+    const dataBits = (uart as unknown as { bitsPerChar?: number }).bitsPerChar ?? 8;
     const clk = (this.rp2040 as unknown as { clock?: { nanos: number } }).clock;
     const startMs = clk ? clk.nanos / 1_000_000 : 0;
     const bitMs = 1000 / baud;
@@ -1500,7 +1504,7 @@ export class RP2040Simulator implements LineCapable, BusCapableSimulator {
     // registered before the firmware loaded are preserved.
     const busManager = this.i2cBuses[bus];
     busManager.attachMaster(i2c);
-    wireRpI2cToBus(i2c, busManager);
+    wireRpI2cToBus(i2c as unknown as Parameters<typeof wireRpI2cToBus>[0], busManager);
     levelTxEmpty(i2c);
   }
 
@@ -2004,18 +2008,20 @@ export class RP2040Simulator implements LineCapable, BusCapableSimulator {
   step(): number {
     if (!this.rp2040) return 0;
     const core = this.rp2040.core;
-    const clock = this.rp2040.clock;
+    const clock = this.rp2040.clock as unknown as
+      | { nanosToNextAlarm?: number; tick?: (ns: number) => void }
+      | undefined;
     if (core.waiting) {
       // CPU is in WFE/WFI — advance clock to the next alarm so an
       // interrupt can wake it.  Without this, single-stepping a
       // waiting CPU spins indefinitely.
       const jump = clock?.nanosToNextAlarm ?? CYCLE_NANOS;
-      if (jump > 0 && clock) clock.tick(jump);
+      if (jump > 0 && clock?.tick) clock.tick(jump);
       this.totalCycles += Math.ceil((jump || CYCLE_NANOS) / CYCLE_NANOS);
       return Math.ceil((jump || CYCLE_NANOS) / CYCLE_NANOS);
     }
     const cycles: number = core.executeInstruction();
-    if (clock) clock.tick(cycles * CYCLE_NANOS);
+    if (clock?.tick) clock.tick(cycles * CYCLE_NANOS);
     this.totalCycles += cycles;
     return cycles;
   }

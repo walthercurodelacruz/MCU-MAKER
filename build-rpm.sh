@@ -44,8 +44,23 @@ cargo build --manifest-path rust/Cargo.toml --release
 
 # ── 2. Frontend ───────────────────────────────────────────────────────
 echo "[2/5] Compilando interfaz web (frontend/dist)..."
-if [ ! -f frontend/dist/index.html ]; then
-  (cd frontend && npm install --legacy-peer-deps && npm run build:docker)
+NEED_FE_BUILD=0
+if [ ! -f frontend/dist/index.html ] || [ "${FORCE_FRONTEND_BUILD:-0}" = "1" ]; then
+  NEED_FE_BUILD=1
+elif [ frontend/package.json -nt frontend/dist/index.html ] \
+  || [ -n "$(find frontend/src frontend/public -newer frontend/dist/index.html -print -quit 2>/dev/null)" ]; then
+  NEED_FE_BUILD=1
+fi
+if [ "$NEED_FE_BUILD" -eq 1 ]; then
+  (
+    cd frontend
+    if [ ! -d node_modules ]; then
+      npm install --legacy-peer-deps
+    fi
+    npm run build:docker
+  )
+else
+  echo "--> frontend/dist ya está actualizado."
 fi
 
 # ── 3. Arduino CLI, pyserial y QEMU Runtime (Linux) ───────────────────
@@ -68,7 +83,7 @@ fi
 # ── 4. Preparar árbol RPMBUILD y archivo .spec ────────────────────────
 echo "[4/5] Ensamblando estructura RPM..."
 rm -rf "$RPM_TOPDIR"
-mkdir -p "$RPM_TOPDIR"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
+mkdir -p "$RPM_TOPDIR"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS,tmp}
 
 STAGE="$RPM_TOPDIR/STAGE"
 APPDIR="$STAGE/opt/$PKG"
@@ -79,6 +94,7 @@ mkdir -p "$APPDIR/prebuilt/arduino-cli" \
          "$APPDIR/sdk" \
          "$STAGE/usr/bin" \
          "$STAGE/usr/share/applications" "$STAGE/usr/share/pixmaps" \
+         "$STAGE/usr/share/mime/packages" \
          "$STAGE/usr/share/doc/$PKG"
 
 for b in mcu-maker-launcher mcu-maker-server mcu-maker-worker mcu-maker-ide-bridge; do
@@ -189,17 +205,33 @@ fi
 EOF
 chmod 0755 "$STAGE/usr/bin/mcu-maker"
 
+cat > "$STAGE/usr/share/mime/packages/mcu-maker.xml" <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-mcu-maker+json">
+    <comment>Proyecto de MCU Maker (.mcum)</comment>
+    <sub-class-of type="application/json"/>
+    <glob pattern="*.mcum"/>
+    <icon name="mcu-maker"/>
+  </mime-type>
+</mime-info>
+EOF
+chmod 0644 "$STAGE/usr/share/mime/packages/mcu-maker.xml"
+
 cat > "$STAGE/usr/share/applications/mcu-maker.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=MCU Maker
 Comment=Plataforma abierta de simulación de microcontroladores
-Exec=/usr/bin/mcu-maker
+Exec=/usr/bin/mcu-maker %f
 Icon=mcu-maker
 Terminal=false
 Categories=Development;Electronics;Education;
+MimeType=application/x-mcu-maker+json;
 StartupWMClass=MCU Maker Launcher
 EOF
+chmod 0644 "$STAGE/usr/share/applications/mcu-maker.desktop"
+chmod 0755 "$STAGE/usr/share/applications" "$STAGE/usr/share/pixmaps" "$STAGE/usr/share/mime" "$STAGE/usr/share/mime/packages" "$STAGE/usr/share/doc/$PKG"
 
 cat > "$RPM_TOPDIR/SPECS/$PKG.spec" <<EOF
 %global _build_id_links none
@@ -270,12 +302,28 @@ YAML
         echo "[MCU Maker] (cierra sesión y vuelve a entrar para que surta efecto)"
     fi
 fi
+if command -v update-mime-database >/dev/null 2>&1; then
+    update-mime-database /usr/share/mime >/dev/null 2>&1 || true
+fi
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database /usr/share/applications >/dev/null 2>&1 || true
+fi
+exit 0
+
+%postun
+if command -v update-mime-database >/dev/null 2>&1; then
+    update-mime-database /usr/share/mime >/dev/null 2>&1 || true
+fi
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database /usr/share/applications >/dev/null 2>&1 || true
+fi
 exit 0
 
 %files
 /opt/$PKG
 /usr/bin/mcu-maker
 /usr/share/applications/mcu-maker.desktop
+/usr/share/mime/packages/mcu-maker.xml
 /usr/share/pixmaps/mcu-maker.png
 /usr/share/doc/$PKG
 EOF
@@ -283,7 +331,7 @@ EOF
 # ── 5. Construir .rpm ─────────────────────────────────────────────────
 echo "[5/5] Generando .rpm con rpmbuild..."
 mkdir -p "$ROOT/dist-installer"
-rpmbuild --define "_topdir $RPM_TOPDIR" --define "_binary_payload w2.xzdio" -bb "$RPM_TOPDIR/SPECS/$PKG.spec" >/dev/null
+rpmbuild --define "_topdir $RPM_TOPDIR" --define "_tmppath $RPM_TOPDIR/tmp" --define "_binary_payload w2.xzdio" -bb "$RPM_TOPDIR/SPECS/$PKG.spec" >/dev/null
 BUILT_RPM="$(find "$RPM_TOPDIR/RPMS" -name "*.rpm" | head -n 1)"
 if [ -z "$BUILT_RPM" ] || [ ! -f "$BUILT_RPM" ]; then
   echo "[ERROR] No se encontró el archivo .rpm generado."

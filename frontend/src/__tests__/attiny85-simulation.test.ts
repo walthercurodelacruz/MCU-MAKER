@@ -96,8 +96,6 @@ const TINY85_PB0_HEX = ':0A0000000FEF07BB01E008BBFFCFC4\n' + ':00000001FF\n';
  *   word = 1011 1 10 1 0000 1000 = 0xBD08 → bytes 0x08 0xBD
  * Checksum: 0xBB
  */
-const TINY85_PWM_HEX = ':0A0000000FEF07BB00E808BDFFCFBB\n' + ':00000001FF\n';
-
 // ─── Lifecycle ────────────────────────────────────────────────────────────────
 
 describe('ATtiny85 — lifecycle', () => {
@@ -321,7 +319,7 @@ describe('ATtiny85 — PWM monitoring', () => {
     const uniquePins = [...new Set(TINY85_PWM_MAP.map((m) => m.pin))];
     uniquePins.forEach((pin) => {
       cbs[pin] = vi.fn();
-      pm.onPwmChange(pin, cbs[pin]);
+      pm.onPwmChange(pin, cbs[pin] as unknown as Parameters<typeof pm.onPwmChange>[1]);
     });
 
     const cpu = (sim as any).cpu;

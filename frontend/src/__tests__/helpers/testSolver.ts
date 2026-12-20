@@ -106,14 +106,14 @@ export async function runNetlist(netlist: string): Promise<SpiceTestResult> {
   const result = {
     analysis,
     vectors: allRead.vectors,
-    timeAxis: new Float64Array(0),
+    timeAxis: new Float64Array(0) as Float64Array<ArrayBuffer>,
     solveMs: 0,
     warnings: [] as string[],
   };
   // For .tran, find the time axis among the read vectors.
   if (analysis.kind === 'tran') {
     const tVec = result.vectors.get('time');
-    if (tVec) result.timeAxis = tVec.real;
+    if (tVec) result.timeAxis = tVec.real as Float64Array<ArrayBuffer>;
   }
 
   const find = (name: string): number => {

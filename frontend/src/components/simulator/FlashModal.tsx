@@ -38,7 +38,7 @@ import { useTranslation } from 'react-i18next';
 import type { BoardInstance } from '../../store/useSimulatorStore';
 import { useSimulatorStore } from '../../store/useSimulatorStore';
 import { isTauri, listSerialPorts, type SerialPortInfo } from '../../desktop/tauriBridge';
-import { streamFlash, type FlashEvent } from '../../services/flashService';
+import { streamFlash } from '../../services/flashService';
 import {
   getWebFlashImpl,
   webFlashAvailable,

@@ -1,8 +1,11 @@
 /// <reference types="vite/client" />
+import 'react';
 
-// Web Components JSX declarations
-declare namespace JSX {
-  interface IntrinsicElements {
+// Web Components JSX declarations (React 19 uses React.JSX.IntrinsicElements)
+declare module 'react' {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
+  namespace JSX {
+    interface IntrinsicElements {
     'wokwi-led': any;
     'wokwi-resistor': any;
     'wokwi-pushbutton': any;
@@ -101,5 +104,21 @@ declare namespace JSX {
     'mcu-maker-flip-flop-t': any;
     'mcu-maker-flip-flop-jk': any;
     'mcu-maker-motor-driver-l293d': any;
+    'mcu-maker-attiny85': any;
+    'mcu-maker-epaper': any;
+    'mcu-maker-esp32': any;
+    'mcu-maker-pi-pico-w': any;
+    'mcu-maker-raspberry-pi-4': any;
+    'mcu-maker-raspberry-pi-5': any;
+    'mcu-maker-stm32-bluepill': any;
+    'mcu-maker-stm32-blackpill': any;
+    'mcu-maker-stm32-bluepill-f103cb': any;
+    'mcu-maker-stm32-blackpill-f401': any;
+    'mcu-maker-stm32-f4-discovery': any;
+    'mcu-maker-stm32-olimex-h405': any;
+    'mcu-maker-stm32-netduino-plus2': any;
+    'mcu-maker-stm32-netduino2': any;
+    'mcu-maker-custom-chip': any;
+    }
   }
 }

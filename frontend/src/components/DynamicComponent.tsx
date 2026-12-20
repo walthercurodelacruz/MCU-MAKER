@@ -658,7 +658,7 @@ export const DynamicComponent: React.FC<DynamicComponentProps> = ({
           id,
           componentPinName,
           {
-            components: state.components,
+            components: state.components as unknown as Parameters<typeof createDefaultPinResolver>[2]['components'],
             boards: state.boards,
             wires: state.wires,
             ownerBoard,

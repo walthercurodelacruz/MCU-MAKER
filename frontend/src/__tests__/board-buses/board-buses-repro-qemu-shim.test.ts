@@ -517,7 +517,7 @@ const CMD0_AND_R1 = [0x40, 0x00, 0x00, 0x00, 0x00, 0x95, 0xff];
  */
 async function stm32SdBegin(card: boolean) {
   const store = useSimulatorStore.getState();
-  const id = store.addBoard('stm32-bluepill', 0, 0);
+  const id = store.addBoard('stm32-bluepill' as never, 0, 0);
   const shim = getBoardSimulator(id);
   if (card) {
     store.addComponent({ id: 'sd1', metadataId: 'microsd-card', x: 0, y: 0, properties: {} });

@@ -50,7 +50,7 @@ describe('boardPads', () => {
       { name: 'GND', x: 18, y: 40 },
       { name: '3V3', x: 18, y: 53 },
     ]);
-    const pads = boardPads('bluepill-1', 'stm32-bluepill');
+    const pads = boardPads('bluepill-1', 'stm32-bluepill' as never);
     expect(pads.map((p) => p.label)).toEqual(['PA0', 'PC13']);
     // The numbers are the linear pins the STM32 simulator reports, not a
     // renumbering of its own: PA0 = 0, PC13 = 2*16 + 13.

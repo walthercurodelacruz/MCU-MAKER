@@ -181,7 +181,7 @@ describe('useEditorStore — file groups', () => {
   });
 
   it('createFileGroup creates a new group with a .ino file for Arduino', () => {
-    const { createFileGroup, fileGroups } = useEditorStore.getState();
+    const { createFileGroup } = useEditorStore.getState();
     createFileGroup('group-arduino-uno-2');
     const updated = useEditorStore.getState().fileGroups;
     expect(updated['group-arduino-uno-2']).toBeDefined();
@@ -357,7 +357,7 @@ describe('useSimulatorStore — multi-board', () => {
 
   it('addBoard for raspberry-pi-3 creates a bridge and the bridge shim (no MCU emulator)', () => {
     const { addBoard } = useSimulatorStore.getState();
-    const id = addBoard('raspberry-pi-3', 500, 50);
+    const id = addBoard('raspberry-pi-3' as never, 500, 50);
     const { boards } = useSimulatorStore.getState();
     const piBoard = boards.find((b) => b.id === id);
     expect(piBoard?.boardKind).toBe('raspberry-pi-3');

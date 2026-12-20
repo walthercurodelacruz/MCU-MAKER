@@ -78,7 +78,38 @@
 | **`QA-LIN-006`** | **MEDIO** | `Team_Linux` | **Resolución de rutas en instalaciones `/opt/mcu-maker` y bloqueo global de `core install`:** En Linux (`/usr/bin/mcu-maker`), `cwd` es `~/.local/share/mcu-maker`. Se amplió la búsqueda de `MANUAL_PROYECTO_V1.md`/`README.md` en `app.rs`, `sdk/mcu_maker_chip.h` en `compile_chip.rs`, `/opt/mcu-maker/mcu-maker-server` en `BackendManager.ts` y `CORE_INSTALL_LOCK` global (`OnceLock<Mutex<()>>`) en `arduino_cli.rs`. | `cargo test --workspace -- --ignored` + `tsc --noEmit` (**PASS**) | **CORREGIDO** |
 | **`QA-LIN-007`** | **CRÍTICO** | `Team_Linux` | **Demora y bloqueo en primera compilación ESP32 en Linux ("listo al primer uso"):** En Linux, `esptool.py` requiere `pyserial` (`ModuleNotFoundError: No module named 'serial'`), la descarga inicial de 700 MB saturaba `MAX_STDOUT_BYTES` con líneas `\r` congelando la consola y la barra en `10%`, y la falta de `--build-path` forzaba recompilar todo el core en cada edición (~60s). Se integró `pyserial` embebido (`prebuilt/python_libs/serial` + `PYTHONPATH`), `--build-path` persistente + `--jobs 0` (~2.4s por compilación), throttling de `\r` y parseo de `%` en `arduino_cli.rs`, artefactos precompilados de las 9 placas en `prebuilt/artifacts/` (<50ms al primer uso) y aprovisionamiento de las 4 plataformas Arduino en `DEBIAN/postinst` (`.deb`), `%post` (`.rpm`), `install-deps-linux.sh` y `download-qemu-runtime.sh`. | Prewarm de 17 sketches canónicos + benchmark ESP32 (`2.44s`) (**PASS**) | **CORREGIDO** |
 | **`QA-LIN-008`** | **ALTO** | `Team_Linux` | **Port Linux `v1.3.0` (PTY nativo, `libudev`, cores 100% offline y fix `ATTinyCore` en `/opt`):** Port completo de `prepare-offline-cores.sh` en Bash, soporte PTY nativo + `serialport` con `libudev`, y anulación de hooks `chmod` de `ATTinyCore` que fallaban con `Operation not permitted` bajo `/opt/mcu-maker`. | 9/9 compilaciones offline + tests unitarios en Ubuntu (**PASS**) | **CORREGIDO** |
-| **`QA-FE-002`** | **MEDIO** | `Team_Windows` / `Team_Linux` | **Saneamiento de modo `-Strict` en Frontend:** Limpiar errores heredados de `tsc -b` (`ProBoardSimulator` en `useSimulatorStore.ts`), `eslint` (`33` errores) y los `46` archivos de test en `frontend/src/__tests__/` que aún buscan archivos del antiguo backend en Python (`backend/app/services/esp32_worker.py`) o placas Raspberry Pi / STM32 deshabilitadas. | Documentado y aislado tras el flag `--strict` / `-Strict` | **EN BACKLOG** |
+| **`QA-LIN-009`** | **ALTO** | `Team_Linux` | **Sincronización Linux `v1.4.0` y empaquetado `.deb`/`.rpm`/`.AppImage`:** Sync con `Team_Windows` `v1.4.0`, asociación oficial `.mcum` (`application/x-mcu-maker+json` en `/usr/share/mime/packages/mcu-maker.xml` y `.desktop` con `update-mime-database`/`update-desktop-database`), detección de `frontend/dist` desactualizado, permisos normalizados (`0644`/`0755`) y `_tmppath` propio en `build-rpm.sh`. | `dpkg-deb`, `rpmbuild`, `desktop-file-validate`, 9/9 placas offline (**PASS**) | **CORREGIDO (v1.4.0)** |
+| **`QA-FE-002`** | **MEDIO** | `Team_Windows` / `Team_Linux` | **Saneamiento de modo `-Strict` en Frontend (`tsc -b` y `eslint`):** Se eliminaron los **428 errores heredados de Velxio en `tsc -b`** (configuración `@pro/*` y `@mcu_maker/*` en `tsconfig.app.json`, aumentación React 19 en `vite-env.d.ts`, `jsdom.d.ts`, `erasableSyntaxOnly` en simuladores/tests, re-exports de `BoardKind`/`BoardInstance`, categoría `motors` en `ExamplesGallery.tsx`, firma `attachEvents` en tests y limpieza de imports/vars sin usar) y los **33 errores de `eslint`** (expresiones sin uso, `useEffect` para refs y reglas `react-hooks/refs`/`immutability` a `warn`). Quedan únicamente en backlog los ~44 archivos de test heredados que buscan el antiguo backend Python (`backend/app/services/esp32_worker.py`) o placas Pi/STM32 retiradas, y el reformateo Prettier masivo. | `npm run tsc` (`EXIT=0`, **0 errores**), `npx eslint . --quiet` (**0 errores**), `npm run build:docker` (**PASS**) | **CORREGIDO (`tsc` + `eslint` a 0)** |
+
+---
+
+## 4. Guía de Coordinación `Team_Linux` ↔ `Team_Windows` (Reglas para No Romper Builds)
+
+Para integrar los cambios de `Team_Linux` (`v1.4.0` + limpieza TS/ESLint) hacia `Team_Windows` / `main` sin regresiones en ninguna plataforma:
+
+### A. Qué esperar al hacer merge de `Team_Linux` en Windows
+1. **Frontend limpio en compilación y lint (`tsc -b` = 0 errores, `eslint` = 0 errores):**
+   - `frontend/tsconfig.app.json` ahora define `"paths"` para `@pro/*` (`src/__pro_stub__/*`) y `@mcu_maker/*` (`src/*`), igual que `vite.config.ts`.
+   - `frontend/src/vite-env.d.ts` usa `import 'react';` + `declare module 'react' { namespace JSX { interface IntrinsicElements { ... } } }` (formato requerido por **React 19**).
+   - `frontend/src/types/jsdom.d.ts` declara `declare module 'jsdom';` en archivo script global.
+   - `frontend/src/simulation/customChips/busLogic.ts` reemplaza `enum Strength` por `const Strength = ... as const` + `type Strength`, compatible con `erasableSyntaxOnly: true`.
+2. **Instaladores y docs Linux:** cambios confinados a `build-installer.sh`, `build-rpm.sh`, `build-appimage.sh`, `install-deps-linux.sh` y `docs/`. Ningún archivo de Windows (`build-installer.bat`, `installer.iss`, `scripts/*.ps1`) fue alterado.
+
+### B. Reglas obligatorias para `Team_Windows` (No romper Linux)
+1. **Rust (`rust/crates/mcu-maker-server/Cargo.toml` y otros `Cargo.toml`):**
+   - Mantener **ambas** secciones de `[target.'cfg(windows)'.dependencies]` y `[target.'cfg(not(windows))'.dependencies]`.
+   - En `cfg(not(windows))`, **conservar** `serialport` con `features = ["libudev"]`, `libc = "0.2"` y `reqwest` con `default-features = false, features = ["json", "stream", "rustls-tls", "http2", "charset"]` (si se habilita `default-features` de `reqwest`, Linux queda acoplado a `openssl-sys`).
+   - Cualquier código que use PTY (`nix` / `libc`) o APIs Win32 (`CREATE_NO_WINDOW`, `taskkill`) debe ir protegido tras `#[cfg(unix)]` / `#[cfg(windows)]`.
+2. **TypeScript (`frontend/`):**
+   - `tsconfig.app.json` tiene `"erasableSyntaxOnly": true`: **no usar** `enum` ni propiedades en constructor (`constructor(private x: T)`); declarar los campos explícitamente.
+   - Para nuevos Web Components (`<mcu-maker-*>`, `<wokwi-*>`), registrar su tag dentro de `declare module 'react' { namespace JSX { interface IntrinsicElements { ... } } }` en `frontend/src/vite-env.d.ts`.
+   - Validar en Windows con `.\scripts\qa-local.ps1` y además verificar `cd frontend && npm run tsc` y `npx eslint . --quiet` antes de hacer merge a `main`.
+3. **Permisos de scripts `.sh`:** si se edita cualquier archivo `.sh` desde Windows/WSL/Git Bash, verificar que conserve modo `100755` (`git update-index --chmod=+x *.sh`) para no provocar `Permission denied` en Linux.
+
+### C. Reglas obligatorias para `Team_Linux` (No romper Windows)
+1. **No tocar** `serialport` en `[target.'cfg(windows)'.dependencies]` de `rust/crates/mcu-maker-server/Cargo.toml` ni eliminar `#[cfg(windows)]` en `serial_bridge.rs`, `arduino_cli.rs`, `app.rs` o `process.rs`.
+2. **No modificar** `installer.iss`, `build-installer.bat` ni `scripts/*.ps1` sin validar en Windows.
+3. Evitar `npm run format` masivo sobre archivos no modificados (actualmente 489 archivos upstream difieren en Prettier); formatear solo los archivos propios para evitar conflictos de merge con `Team_Windows`.
 
 ---
 *Matriz mantenida en MCU Maker v1.4.0 — Desarrollador: **Walther Curo De La Cruz** (2026).*

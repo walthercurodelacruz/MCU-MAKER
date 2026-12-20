@@ -216,7 +216,7 @@ function isAvrBoard(kind: BoardKind): boolean {
   return AVR_BOARDS.has(kind);
 }
 
-function _isRp2040Board(kind: BoardKind): boolean {
+export function _isRp2040Board(kind: BoardKind): boolean {
   return RP2040_BOARDS.has(kind);
 }
 

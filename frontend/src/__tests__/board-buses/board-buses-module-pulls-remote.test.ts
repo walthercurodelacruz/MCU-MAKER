@@ -205,7 +205,7 @@ describe('QEMU ESP32: the pulls half of the bus map', () => {
 
 describe('QEMU STM32: the same half, on stm32_bus_map', () => {
   it('rides with start_stm32 and follows the parts', async () => {
-    const id = useSimulatorStore.getState().addBoard('stm32-blackpill', 0, 0);
+    const id = useSimulatorStore.getState().addBoard('stm32-blackpill' as never, 0, 0);
     pull(id, 0, 'grove::DIO', 'up');
     await settle();
     const ws = connectStm32(id);

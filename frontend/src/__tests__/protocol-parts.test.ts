@@ -477,7 +477,7 @@ describe('ssd1306 — I2C device', () => {
     const sim = { ...makeI2CSim(), addI2CDevice: undefined };
     const logic = PartSimulationRegistry.get('ssd1306')!;
     expect(() => {
-      const c = logic.attachEvents!(makeElement(), sim as any, noPins);
+      const c = logic.attachEvents!(makeElement(), sim as any, noPins, 'test-comp');
       c();
     }).not.toThrow();
   });
@@ -1914,14 +1914,14 @@ describe('hx711 — load cell amplifier', () => {
   it('drives DOUT LOW (ready) on attach', () => {
     const sim = makePinSim();
     const logic = PartSimulationRegistry.get('hx711')!;
-    logic.attachEvents!(makeElement(), sim as any, pinMap({ SCK: 2, DOUT: 3 }));
+    logic.attachEvents!(makeElement(), sim as any, pinMap({ SCK: 2, DOUT: 3 }), 'test-comp');
     expect(sim.setPinState).toHaveBeenCalledWith(3, false);
   });
 
   it('registers onPinChange for SCK pin', () => {
     const sim = makePinSim();
     const logic = PartSimulationRegistry.get('hx711')!;
-    logic.attachEvents!(makeElement(), sim as any, pinMap({ SCK: 2, DOUT: 3 }));
+    logic.attachEvents!(makeElement(), sim as any, pinMap({ SCK: 2, DOUT: 3 }), 'test-comp');
     expect(sim.pinManager.onPinChange).toHaveBeenCalledWith(2, expect.any(Function));
   });
 
@@ -1929,7 +1929,7 @@ describe('hx711 — load cell amplifier', () => {
     const sim = makePinSim();
     const logic = PartSimulationRegistry.get('hx711')!;
     // weight=100 → raw = 100000 = 0x0186A0
-    logic.attachEvents!(makeElement({ weight: 100 }), sim as any, pinMap({ SCK: 2, DOUT: 3 }));
+    logic.attachEvents!(makeElement({ weight: 100 }), sim as any, pinMap({ SCK: 2, DOUT: 3 }), 'test-comp');
     const cb = sim.pinManager.onPinChange.mock.calls[0][1] as (p: number, s: boolean) => void;
     sim.setPinState.mockClear();
 
@@ -1952,7 +1952,7 @@ describe('hx711 — load cell amplifier', () => {
   it('drives DOUT HIGH after 25 rising edges (gain select done)', () => {
     const sim = makePinSim();
     const logic = PartSimulationRegistry.get('hx711')!;
-    logic.attachEvents!(makeElement(), sim as any, pinMap({ SCK: 2, DOUT: 3 }));
+    logic.attachEvents!(makeElement(), sim as any, pinMap({ SCK: 2, DOUT: 3 }), 'test-comp');
     const cb = sim.pinManager.onPinChange.mock.calls[0][1] as (p: number, s: boolean) => void;
     // 24 data bits + 1 gain pulse
     for (let i = 0; i < 25; i++) {
@@ -1970,7 +1970,7 @@ describe('hx711 — load cell amplifier', () => {
     const sim = makePinSim();
     const logic = PartSimulationRegistry.get('hx711')!;
     expect(() => {
-      const c = logic.attachEvents!(makeElement(), sim as any, noPins);
+      const c = logic.attachEvents!(makeElement(), sim as any, noPins, 'test-comp');
       c();
     }).not.toThrow();
     expect(sim.pinManager.onPinChange).not.toHaveBeenCalled();
@@ -1979,7 +1979,7 @@ describe('hx711 — load cell amplifier', () => {
   it('cleanup drives DOUT HIGH', () => {
     const sim = makePinSim();
     const logic = PartSimulationRegistry.get('hx711')!;
-    const cleanup = logic.attachEvents!(makeElement(), sim as any, pinMap({ SCK: 2, DOUT: 3 }));
+    const cleanup = logic.attachEvents!(makeElement(), sim as any, pinMap({ SCK: 2, DOUT: 3 }), 'test-comp');
     sim.setPinState.mockClear();
     cleanup();
     expect(sim.setPinState).toHaveBeenCalledWith(3, true);

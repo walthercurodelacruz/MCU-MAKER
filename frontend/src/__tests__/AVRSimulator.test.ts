@@ -189,7 +189,7 @@ describe('AVRSimulator — PWM OCR monitoring', () => {
     const cbs: Record<number, ReturnType<typeof vi.fn>> = {};
     PWM_MAP.forEach(({ pin }) => {
       cbs[pin] = vi.fn();
-      pm.onPwmChange(pin, cbs[pin]);
+      pm.onPwmChange(pin, cbs[pin] as unknown as Parameters<typeof pm.onPwmChange>[1]);
     });
 
     const cpu = (sim as any).cpu;

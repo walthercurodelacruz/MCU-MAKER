@@ -27,7 +27,7 @@ const ALL_EXAMPLES: ExampleProject[] = exampleProjects;
  * Adding to this list requires a comment explaining why — keeps the
  * coverage gap visible at code-review time.
  */
-const ACCEPTED_UNCOVERED: ReadonlySet<BoardKind> = new Set([
+const ACCEPTED_UNCOVERED: ReadonlySet<string> = new Set([
   // Pi Zero / 1 / 2 / 3 / 4 / 5 run on the backend (QEMU ARM/ARM64) — no
   // in-browser canvas example because they boot a full Linux image.
   'raspberry-pi-zero',
@@ -64,9 +64,9 @@ function buildCoverage(): Coverage {
   const byBoardsArray = new Map<BoardKind, string[]>();
   for (const ex of ALL_EXAMPLES) {
     if (ex.boardType) {
-      const list = byBoardType.get(ex.boardType) ?? [];
+      const list = byBoardType.get(ex.boardType as BoardKind) ?? [];
       list.push(ex.id);
-      byBoardType.set(ex.boardType, list);
+      byBoardType.set(ex.boardType as BoardKind, list);
     }
     if (ex.boards && ex.boards.length > 0) {
       for (const b of ex.boards) {

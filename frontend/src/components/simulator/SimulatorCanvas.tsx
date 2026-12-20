@@ -231,7 +231,6 @@ export const SimulatorCanvas = ({ headerSlot, circuitToolsSlot }: SimulatorCanva
   useButtonKeyBindings(components);
 
   // Legacy derived values for components that still use them
-  const boardType = useSimulatorStore((s) => s.boardType);
   const boardPosition = useSimulatorStore((s) => s.boardPosition);
 
   // Wire management from store
@@ -508,7 +507,7 @@ export const SimulatorCanvas = ({ headerSlot, circuitToolsSlot }: SimulatorCanva
   const isTauriRuntime = useRef(isTauriRuntimeFn()).current;
 
   // Click vs drag detection
-  const [clickStartTime, setClickStartTime] = useState<number>(0);
+  const [, setClickStartTime] = useState<number>(0);
   const [clickStartPos, setClickStartPos] = useState({ x: 0, y: 0 });
 
   // Component dragging state
@@ -751,15 +750,17 @@ export const SimulatorCanvas = ({ headerSlot, circuitToolsSlot }: SimulatorCanva
   const stopBoard = useSimulatorStore((s) => s.stopBoard);
   const autoStartedRef = useRef<Set<string>>(new Set());
   useEffect(() => {
-    const remoteBoards = boards.filter(
-      (b) =>
-        b.boardKind === 'raspberry-pi-3' ||
-        b.boardKind === 'raspberry-pi-4' ||
-        b.boardKind === 'raspberry-pi-5' ||
-        b.boardKind === 'esp32' ||
-        b.boardKind === 'esp32-s3' ||
-        b.boardKind === 'esp32-c3',
-    );
+    const remoteBoards = boards.filter((b) => {
+      const kind: string = b.boardKind;
+      return (
+        kind === 'raspberry-pi-3' ||
+        kind === 'raspberry-pi-4' ||
+        kind === 'raspberry-pi-5' ||
+        kind === 'esp32' ||
+        kind === 'esp32-s3' ||
+        kind === 'esp32-c3'
+      );
+    });
     const { start, stop } = remoteBoardActions(running, remoteBoards, autoStartedRef.current);
     start.forEach((id) => startBoard(id));
     stop.forEach((id) => stopBoard(id));
@@ -1481,7 +1482,7 @@ export const SimulatorCanvas = ({ headerSlot, circuitToolsSlot }: SimulatorCanva
           const el = document.getElementById(component.id);
           if (el) {
             if (component.metadataId === 'led' || el.tagName.toLowerCase() === 'wokwi-led') {
-              el.value = isLit;
+              (el as HTMLElement & { value?: boolean }).value = isLit;
               el.style.opacity = isLit ? String(Math.max(0.12, Math.min(1.0, effectiveDuty))) : '0.4';
             }
           }
@@ -2826,11 +2827,11 @@ export const SimulatorCanvas = ({ headerSlot, circuitToolsSlot }: SimulatorCanva
                 componentX={component.x}
                 componentY={component.y}
                 onPinClick={handlePinClick}
-                showPins={showPinsForComponent}
+                showPins={Boolean(showPinsForComponent)}
                 zoom={zoom}
                 wrapperOffsetX={0}
                 wrapperOffsetY={0}
-                wiring={wireInProgress}
+                wiring={Boolean(wireInProgress)}
               />
             )}
           </div>
@@ -2981,10 +2982,10 @@ export const SimulatorCanvas = ({ headerSlot, circuitToolsSlot }: SimulatorCanva
                 componentX={component.x}
                 componentY={component.y}
                 onPinClick={handlePinClick}
-                showPins={showPinsForComponent}
+                showPins={Boolean(showPinsForComponent)}
                 zoom={zoom}
                 rotation={Number(component.properties?.rotation) || 0}
-                wiring={wireInProgress}
+                wiring={Boolean(wireInProgress)}
               />
             )}
           </PartErrorBoundary>
@@ -3776,8 +3777,8 @@ export const SimulatorCanvas = ({ headerSlot, circuitToolsSlot }: SimulatorCanva
                   board={board}
                   running={running}
                   isActive={isActive}
-                  showPins={showPins}
-                  wiring={wireInProgress}
+                  showPins={Boolean(showPins)}
+                  wiring={Boolean(wireInProgress)}
                   onboardLeds={board.running ? boardLedStates[board.id] : undefined}
                   onMouseEnter={() => setHoveredBoardId(board.id)}
                   onMouseLeave={() =>

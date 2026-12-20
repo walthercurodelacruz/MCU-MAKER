@@ -19,6 +19,7 @@ import { requestElectricalResolve } from '../simulation/spice/electricalResolveH
 import { ledcSignalForChannel } from '../simulation/esp32-signals';
 import type { Wire, WireInProgress, WireEndpoint } from '../types/wire';
 import type { BoardKind, BoardInstance, LanguageMode, WifiStatus } from '../types/board';
+export type { BoardKind, BoardInstance };
 import {
   BOARD_KIND_FQBN,
   BOARD_SUPPORTS_ESPIDF,
@@ -79,8 +80,6 @@ import {
   setInterconnectRuntime,
 } from '../simulation/Interconnect';
 import {
-  SENSOR_CONTROLS,
-  getSensorControl,
   getSensorControlForComponent,
   projectSensorValues,
 } from '../simulation/sensorControlConfig';
@@ -2470,7 +2469,7 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
         return {
           boards: [...s.boards, newBoard],
           activeBoardId: nextActive,
-          simulator: simulatorMap.get(nextActive) ?? s.simulator,
+          simulator: (nextActive ? simulatorMap.get(nextActive) : undefined) ?? s.simulator,
         };
       });
       // Create the editor file group for this board. A board that ships its
@@ -3521,7 +3520,9 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
         }
       } else {
         const rpSim = getBoardSimulator(boardId);
-        rpSim?.start();
+        if (rpSim && 'start' in rpSim && typeof rpSim.start === 'function') {
+          rpSim.start();
+        }
         // Notify an attached PIO peripheral (the pro CYW43 WiFi co-processor)
         // that the simulation started, with the board's source files so it can
         // detect WiFi usage and open its network bridge. No-op in OSS.
@@ -3591,7 +3592,10 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
         // this the AVR keeps its program counter and the next Run picks
         // up wherever it left off — which is fine for Pause but wrong
         // for the physical Stop button users expect.
-        getBoardSimulator(boardId)?.reset();
+        const sim = getBoardSimulator(boardId);
+        if (sim && 'reset' in sim && typeof sim.reset === 'function') {
+          sim.reset();
+        }
       }
 
       set((s) => {
@@ -3619,7 +3623,9 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
       } else if (!isPiBoardKind(board.boardKind)) {
         const sim = getBoardSimulator(boardId);
         if (sim) {
-          sim.reset();
+          if ('reset' in sim && typeof sim.reset === 'function') {
+            sim.reset();
+          }
           // Hard reboot: CPU back to PC=0, every pin floats, every
           // output classification dropped, and listeners notified so
           // visual components (7-segment, NeoPixel, LCD) clear their
@@ -4059,7 +4065,9 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
             const isArduinoStart = !wire.start.componentId.includes('raspberry-pi');
             const targetEndpoint = isArduinoStart ? wire.start : wire.end;
             const pinNum = parseInt(targetEndpoint.pinName, 10);
-            if (!isNaN(pinNum)) sim.setPinState(pinNum, state);
+            if (!isNaN(pinNum) && 'setPinState' in sim && typeof sim.setPinState === 'function') {
+              sim.setPinState(pinNum, state);
+            }
           }
         };
         bridgeMap.set(boardId, bridge);

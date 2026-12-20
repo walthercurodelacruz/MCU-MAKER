@@ -96,7 +96,7 @@ const sorted = (xs: Iterable<number>) => Array.from(new Set(xs)).sort((a, b) => 
  * core picks the pin, the board has no pad for it, so begin() without pins
  * lands on a line no wire can touch.
  */
-const DEFAULTS_OFF_HEADER: Partial<Record<BoardKind, number[]>> = {
+const DEFAULTS_OFF_HEADER: Partial<Record<string, number[]>> = {
   // SS = PB12: mcu_maker draws only part of the Discovery headers.
   'stm32-f4-discovery': [stm32PinNumber('PB12')],
 };
@@ -105,7 +105,7 @@ const DEFAULTS_OFF_HEADER: Partial<Record<BoardKind, number[]>> = {
  * Header pins the silicon routes buses to but no pad reaches in
  * boardPinMapping.ts today. If one of these starts resolving, drop it here.
  */
-const PAD_MAP_GAPS: Partial<Record<BoardKind, number[]>> = {
+const PAD_MAP_GAPS: Partial<Record<string, number[]>> = {
   // ID_SD/ID_SC (header pins 27/28) are mapped to -1 on purpose: HAT EEPROM.
   'raspberry-pi-zero': [0, 1],
   'raspberry-pi-1': [0, 1],
@@ -120,7 +120,7 @@ const PAD_MAP_GAPS: Partial<Record<BoardKind, number[]>> = {
  * inlineConfig). Their tables keep the whole package, so the pad check only
  * runs one way for them.
  */
-const PARTIAL_HEADER_KINDS = new Set<BoardKind>([
+const PARTIAL_HEADER_KINDS = new Set<string>([
   'stm32-f4-discovery',
   'stm32-olimex-h405',
   'stm32-netduino-plus2',
@@ -221,7 +221,7 @@ describe.each(OSS_KINDS)('pin function table of %s against the board pads', (kin
 
 // ── Known answers ────────────────────────────────────────────────────────────
 
-type Expect = [BoardKind, number, BusKind, number, BusSignal];
+type Expect = [string, number, BusKind, number, BusSignal];
 const S = stm32PinNumber;
 
 /** One row per datasheet / variant line checked by hand. */
@@ -296,7 +296,7 @@ const KNOWN: Expect[] = [
 
 describe('pin function tables: known answers from the datasheets', () => {
   it.each(KNOWN)('%s pin %i carries %s unit %i %s', (kind, pin, bus, unit, signal) => {
-    expect(functionsOfPin(kind, pin)).toContainEqual(
+    expect(functionsOfPin(kind as BoardKind, pin)).toContainEqual(
       expect.objectContaining({ bus, unit, signal }),
     );
   });

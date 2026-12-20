@@ -157,6 +157,7 @@ function setupTwoPicosWithSerial1Crossover(): { picoA: string; picoB: string } {
       start: { componentId: picoA, pinName: 'GND', x: 0, y: 0 },
       end: { componentId: picoB, pinName: 'GND', x: 0, y: 0 },
       color: 'black',
+      waypoints: [],
       signalType: 'power-gnd' as const,
     },
     {
@@ -164,6 +165,7 @@ function setupTwoPicosWithSerial1Crossover(): { picoA: string; picoB: string } {
       start: { componentId: picoA, pinName: 'GP0', x: 0, y: 0 }, // A.UART0.TX
       end: { componentId: picoB, pinName: 'GP1', x: 0, y: 0 },   // B.UART0.RX
       color: 'green',
+      waypoints: [],
       signalType: 'digital' as const,
     },
     {
@@ -171,6 +173,7 @@ function setupTwoPicosWithSerial1Crossover(): { picoA: string; picoB: string } {
       start: { componentId: picoB, pinName: 'GP0', x: 0, y: 0 }, // B.UART0.TX
       end: { componentId: picoA, pinName: 'GP1', x: 0, y: 0 },   // A.UART0.RX
       color: 'yellow',
+      waypoints: [],
       signalType: 'digital' as const,
     },
   ];
@@ -306,7 +309,7 @@ describe('Dual Pico W — Serial1 passthrough across wires', () => {
     fullReset();
     const store = useSimulatorStore.getState();
     const arduinoId = store.boards[0].id;
-    const piId = store.addBoard('raspberry-pi-3', 300, 100);
+    const piId = store.addBoard('raspberry-pi-3' as never, 300, 100);
     setWires(useSimulatorStore, [
       { fromBoard: piId, fromPin: '8', toBoard: arduinoId, toPin: 'D0' },
     ]);
@@ -328,7 +331,7 @@ describe('Dual Pico W — Serial1 passthrough across wires', () => {
     fullReset();
     const store = useSimulatorStore.getState();
     const arduinoId = store.boards[0].id;
-    const piId = store.addBoard('raspberry-pi-3', 300, 100);
+    const piId = store.addBoard('raspberry-pi-3' as never, 300, 100);
     setWires(useSimulatorStore, [
       { fromBoard: piId, fromPin: '8', toBoard: arduinoId, toPin: 'D0' },
     ]);

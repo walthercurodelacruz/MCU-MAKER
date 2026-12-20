@@ -160,7 +160,7 @@ describe('QEMU ESP32: the I2C half of the start map', () => {
 
 describe('QEMU STM32: the I2C half of the start map', () => {
   it('names the controller from the pin table: PB7 is I2C1 (0), PB11 is I2C2 (1)', () => {
-    const id = useSimulatorStore.getState().addBoard('stm32-bluepill', 0, 0);
+    const id = useSimulatorStore.getState().addBoard('stm32-bluepill' as never, 0, 0);
     target(id, 'mpu-a', 'PB7', 'PB6', 0x68);
     target(id, 'mpu-b', 'PB11', 'PB10', 0x68);
     const ws = startStm32(id);

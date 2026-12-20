@@ -5,8 +5,8 @@
  * autodetect fell through to another board.
  */
 import { describe, it, expect } from 'vitest';
-import { SpiBus, type SpiMember } from '../../simulation/buses/spiBus';
-import type { DiagnosticSink, SpiDeviceDescriptor } from '../../simulation/buses/types';
+import { SpiBus, type DiagnosticSink, type SpiMember } from '../../simulation/buses/spiBus';
+import type { SpiDeviceDescriptor } from '../../simulation/buses/types';
 
 const sink = (() => {}) as unknown as DiagnosticSink;
 

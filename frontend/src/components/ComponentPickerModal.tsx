@@ -61,7 +61,6 @@ import {
   type OnlineOnlyBoardAd,
   type OnlineOnlyComponentAd,
 } from '../lib/onlineOnlyBoards';
-import { Attiny85 } from './mcu-maker-components/Attiny85';
 import './mcu-maker-components/Attiny85Element';
 import './mcu-maker-components/Esp32Element'; // registers mcu-maker-esp32
 import './mcu-maker-components/PiPicoWElement'; // registers mcu-maker-pi-pico-w

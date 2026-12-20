@@ -6,7 +6,8 @@
  * bridge and open its WebSocket — when it silently did not, the user got
  * no guest, no error, and a toolbar still showing Stop.
  */
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
+import type { BoardKind } from '../types/board';
 
 // The bridge opens a real WebSocket; capture the instances instead.
 const opened: string[] = [];
@@ -21,7 +22,9 @@ class FakeSocket {
   onerror: (() => void) | null = null;
   onmessage: ((e: { data: string }) => void) | null = null;
   sent: string[] = [];
-  constructor(public url: string) {
+  url: string;
+  constructor(url: string) {
+    this.url = url;
     opened.push(url);
   }
   send(d: string) {
@@ -43,7 +46,7 @@ describe('Linux mode restart', () => {
       '../store/useSimulatorStore'
     );
 
-    const id = useSimulatorStore.getState().addBoard('raspberry-pi-3', 10, 10);
+    const id = useSimulatorStore.getState().addBoard('raspberry-pi-3' as BoardKind, 10, 10);
     expect(getBoardBridge(id), 'the board must get a bridge on add').toBeTruthy();
 
     // What the Linux-mode button does: pin, stop, start.
@@ -61,7 +64,7 @@ describe('Linux mode restart', () => {
     const { useSimulatorStore, getBoardBridge } = await import(
       '../store/useSimulatorStore'
     );
-    const id = useSimulatorStore.getState().addBoard('raspberry-pi-4', 10, 10);
+    const id = useSimulatorStore.getState().addBoard('raspberry-pi-4' as BoardKind, 10, 10);
     const bridge = getBoardBridge(id)!;
 
     useSimulatorStore.getState().updateBoard(id, { enginePinned: 'linux' });

@@ -234,7 +234,7 @@ const AVR_UNO: BoardDef = {
       cpu.writeData(PORTB, level ? cpu.data[PORTB] | (1 << bit) : cpu.data[PORTB] & ~(1 << bit));
     return {
       get spi() {
-        return sim.spi!;
+        return (sim as unknown as { spi?: unknown }).spi as Board['spi'];
       },
       sim,
       dc: 9,
@@ -281,7 +281,7 @@ const RP2040_PICO: BoardDef = {
       (sim as any).rp2040 as { writeUint32(a: number, v: number): void; readUint32(a: number): number };
     return {
       get spi() {
-        return sim.spi;
+        return (sim as unknown as { spi?: unknown }).spi as Board['spi'];
       },
       sim,
       dc: 20,

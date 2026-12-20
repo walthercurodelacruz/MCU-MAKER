@@ -150,7 +150,7 @@ describe('Raspberry Pi 3B ↔ Pico W — UART', () => {
 
   function setupPi3Pico() {
     const store = useSimulatorStore.getState();
-    const piId = store.addBoard('raspberry-pi-3', 100, 100);
+    const piId = store.addBoard('raspberry-pi-3' as never, 100, 100);
     const picoId = store.addBoard('pi-pico-w', 400, 100);
     setWires(useSimulatorStore, [
       // Pi3B physical 8 (BCM14, UART0 TX) → Pico GP1 (UART0 RX)
@@ -189,7 +189,7 @@ describe('Raspberry Pi 3B ↔ Pico W — UART', () => {
 
   it('a wire drawn from the RX end routes the same way (the TX side is read off the pins, not off the wire)', () => {
     const store = useSimulatorStore.getState();
-    const piId = store.addBoard('raspberry-pi-3', 100, 100);
+    const piId = store.addBoard('raspberry-pi-3' as never, 100, 100);
     const picoId = store.addBoard('pi-pico-w', 400, 100);
     setWires(useSimulatorStore, [
       // Drawn from the Pico's RX to the Pi's TX: still Pi3B UART0 TX -> Pico UART0 RX.

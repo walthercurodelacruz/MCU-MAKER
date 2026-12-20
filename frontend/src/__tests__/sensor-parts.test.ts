@@ -102,7 +102,7 @@ describe('tilt-switch — attachEvents', () => {
       },
     );
 
-    logic.attachEvents!(element, sim as any, pinMap({ OUT: 14 }));
+    logic.attachEvents!(element, sim as any, pinMap({ OUT: 14 }), 'test-comp');
 
     // Should have started LOW (upright)
     expect(sim.setPinState).toHaveBeenCalledWith(14, false);
@@ -123,7 +123,7 @@ describe('tilt-switch — attachEvents', () => {
     const sim = makeSimulator();
     const element = makeElement();
 
-    const cleanup = logic.attachEvents!(element, sim as any, noPins);
+    const cleanup = logic.attachEvents!(element, sim as any, noPins, 'test-comp');
     expect(cleanup).toBeDefined();
     expect(sim.setPinState).not.toHaveBeenCalled();
   });
@@ -138,7 +138,7 @@ describe('ntc-temperature-sensor — attachEvents', () => {
     const sim = makeSimulator(adc);
     const element = makeElement();
 
-    logic.attachEvents!(element, sim as any, pinMap({ OUT: 14 }));
+    logic.attachEvents!(element, sim as any, pinMap({ OUT: 14 }), 'test-comp');
 
     // Pin 14 = ADC channel 0.  2.5V should be stored in channelValues[0]
     expect(adc.channelValues[0]).toBeCloseTo(2.5, 2);
@@ -150,7 +150,7 @@ describe('ntc-temperature-sensor — attachEvents', () => {
     const sim = makeSimulator(adc);
     const element = makeElement();
 
-    logic.attachEvents!(element, sim as any, noPins);
+    logic.attachEvents!(element, sim as any, noPins, 'test-comp');
     // ADC should remain zeroed
     expect(adc.channelValues[0]).toBe(0);
   });
@@ -174,7 +174,7 @@ describe('ntc-temperature-sensor — attachEvents', () => {
       },
     };
 
-    logic.attachEvents!(makeElement(), sim as any, pinMap({ OUT: 34 }));
+    logic.attachEvents!(makeElement(), sim as any, pinMap({ OUT: 34 }), 'test-comp');
 
     expect(injected).toHaveLength(1);
     // R_ntc(25 C) == R_pull == 10k, so OUT sits at exactly half the rail.
@@ -187,7 +187,7 @@ describe('ntc-temperature-sensor — attachEvents', () => {
     const adc = makeADC();
     const sim = makeSimulator(adc);
 
-    logic.attachEvents!(makeElement(), sim as any, pinMap({ OUT: 14 }));
+    logic.attachEvents!(makeElement(), sim as any, pinMap({ OUT: 14 }), 'test-comp');
 
     expect(adc.channelValues[0]).toBeCloseTo(2.5, 2);
   });
@@ -202,7 +202,7 @@ describe('gas-sensor — attachEvents', () => {
     const sim = makeSimulator(adc);
     const el = makeElement() as any;
 
-    logic.attachEvents!(el, sim as any, pinMap({ AOUT: 14, DOUT: 7 }));
+    logic.attachEvents!(el, sim as any, pinMap({ AOUT: 14, DOUT: 7 }), 'test-comp');
 
     // AOUT → ADC channel 0, at the panel's default gas level (100 of 1023),
     // the value the panel and the property dialog show for an unset part.
@@ -216,7 +216,7 @@ describe('gas-sensor — attachEvents', () => {
     const sim = makeSimulator();
     const el = makeElement() as any;
 
-    logic.attachEvents!(el, sim as any, pinMap({ DOUT: 7 }));
+    logic.attachEvents!(el, sim as any, pinMap({ DOUT: 7 }), 'test-comp');
 
     // Should have registered a onPinChange listener for DOUT (pin 7)
     expect(sim.pinManager.onPinChange).toHaveBeenCalledWith(7, expect.any(Function));
@@ -254,7 +254,7 @@ describe('flame-sensor — attachEvents', () => {
     const sim = makeSimulator();
     const el = makeElement() as any;
 
-    logic.attachEvents!(el, sim as any, pinMap({ DOUT: 8 }));
+    logic.attachEvents!(el, sim as any, pinMap({ DOUT: 8 }), 'test-comp');
 
     expect(sim.pinManager.onPinChange).toHaveBeenCalledWith(8, expect.any(Function));
 
@@ -322,7 +322,7 @@ describe('heart-beat-sensor — attachEvents', () => {
     const sim = makeSimulator();
     const element = makeElement();
 
-    logic.attachEvents!(element, sim as any, pinMap({ OUT: 14 }));
+    logic.attachEvents!(element, sim as any, pinMap({ OUT: 14 }), 'test-comp');
 
     // Should start LOW
     expect(sim.setPinState).toHaveBeenCalledWith(14, false);
@@ -335,7 +335,7 @@ describe('heart-beat-sensor — attachEvents', () => {
     const sim = makeSimulator();
     const element = makeElement();
 
-    const cleanup = logic.attachEvents!(element, sim as any, pinMap({ OUT: 14 }));
+    const cleanup = logic.attachEvents!(element, sim as any, pinMap({ OUT: 14 }), 'test-comp');
     cleanup();
 
     expect(clearInterval).toHaveBeenCalledWith(42); // 42 is the mock return from setInterval
@@ -346,7 +346,7 @@ describe('heart-beat-sensor — attachEvents', () => {
     const sim = makeSimulator();
     const element = makeElement();
 
-    logic.attachEvents!(element, sim as any, noPins);
+    logic.attachEvents!(element, sim as any, noPins, 'test-comp');
     expect(setInterval).not.toHaveBeenCalled();
   });
 
@@ -547,7 +547,7 @@ describe('big-sound-sensor — attachEvents', () => {
     const sim = makeSimulator(adc);
     const el = makeElement() as any;
 
-    logic.attachEvents!(el, sim as any, pinMap({ AOUT: 14 }));
+    logic.attachEvents!(el, sim as any, pinMap({ AOUT: 14 }), 'test-comp');
 
     expect(adc.channelValues[0]).toBeCloseTo(2.5, 2);
     expect(el.led2).toBe(true);
@@ -558,7 +558,7 @@ describe('big-sound-sensor — attachEvents', () => {
     const sim = makeSimulator();
     const el = makeElement() as any;
 
-    logic.attachEvents!(el, sim as any, pinMap({ DOUT: 9 }));
+    logic.attachEvents!(el, sim as any, pinMap({ DOUT: 9 }), 'test-comp');
 
     expect(sim.pinManager.onPinChange).toHaveBeenCalledWith(9, expect.any(Function));
     const handler = sim.pinManager.onPinChange.mock.calls[0][1];
@@ -578,7 +578,7 @@ describe('small-sound-sensor — attachEvents', () => {
     const sim = makeSimulator(adc);
     const el = makeElement() as any;
 
-    logic.attachEvents!(el, sim as any, pinMap({ AOUT: 14 }));
+    logic.attachEvents!(el, sim as any, pinMap({ AOUT: 14 }), 'test-comp');
 
     expect(adc.channelValues[0]).toBeCloseTo(2.5, 2);
     expect(el.ledPower).toBe(true);
@@ -589,7 +589,7 @@ describe('small-sound-sensor — attachEvents', () => {
     const sim = makeSimulator();
     const el = makeElement() as any;
 
-    logic.attachEvents!(el, sim as any, pinMap({ DOUT: 10 }));
+    logic.attachEvents!(el, sim as any, pinMap({ DOUT: 10 }), 'test-comp');
 
     const handler = sim.pinManager.onPinChange.mock.calls[0][1];
     handler(10, true);
@@ -609,10 +609,10 @@ describe('stepper-motor — attachEvents', () => {
     el.angle = 0;
 
     const pins = { 'A-': 4, 'A+': 5, 'B+': 6, 'B-': 7 };
-    logic.attachEvents!(el, sim as any, pinMap(pins));
+    logic.attachEvents!(el, sim as any, pinMap(pins), 'test-comp');
 
     expect(sim.pinManager.onPinChange).toHaveBeenCalledTimes(4);
-    const registeredPins = sim.pinManager.onPinChange.mock.calls.map(([p]: [number]) => p);
+    const registeredPins = sim.pinManager.onPinChange.mock.calls.map((c: unknown[]) => c[0] as number);
     expect(registeredPins).toEqual(expect.arrayContaining([4, 5, 6, 7]));
   });
 
@@ -623,7 +623,7 @@ describe('stepper-motor — attachEvents', () => {
     el.angle = 0;
 
     const pins = { 'A-': 4, 'A+': 5, 'B+': 6, 'B-': 7 };
-    logic.attachEvents!(el, sim as any, pinMap(pins));
+    logic.attachEvents!(el, sim as any, pinMap(pins), 'test-comp');
 
     // Collect handlers indexed by pin number
     const handlers: Record<number, (pin: number, s: boolean) => void> = {};
@@ -647,7 +647,7 @@ describe('stepper-motor — attachEvents', () => {
     const el = makeElement() as any;
     el.angle = 0;
 
-    logic.attachEvents!(el, sim as any, noPins);
+    logic.attachEvents!(el, sim as any, noPins, 'test-comp');
 
     expect(sim.pinManager.onPinChange).not.toHaveBeenCalled();
     expect(el.angle).toBe(0);
@@ -664,7 +664,7 @@ describe('led-ring — attachEvents', () => {
     const el = makeElement() as any;
     el.setPixel = vi.fn();
 
-    logic.attachEvents!(el, sim as any, pinMap({ DIN: 6 }));
+    logic.attachEvents!(el, sim as any, pinMap({ DIN: 6 }), 'test-comp');
 
     expect(sim.pinManager.onPinChange).toHaveBeenCalledWith(6, expect.any(Function));
   });
@@ -674,7 +674,7 @@ describe('led-ring — attachEvents', () => {
     const sim = makeSimulator();
     const el = makeElement() as any;
 
-    const cleanup = logic.attachEvents!(el, sim as any, noPins);
+    const cleanup = logic.attachEvents!(el, sim as any, noPins, 'test-comp');
     expect(cleanup).toBeDefined();
     expect(sim.pinManager.onPinChange).not.toHaveBeenCalled();
   });
@@ -691,7 +691,7 @@ describe('neopixel-matrix — attachEvents', () => {
     el.setPixel = vi.fn();
     el.cols = 8;
 
-    logic.attachEvents!(el, sim as any, pinMap({ DIN: 6 }));
+    logic.attachEvents!(el, sim as any, pinMap({ DIN: 6 }), 'test-comp');
 
     expect(sim.pinManager.onPinChange).toHaveBeenCalledWith(6, expect.any(Function));
   });
@@ -772,7 +772,7 @@ describe('WS2812 edge decode — scales to the board clock', () => {
       const sim = makeBitBangSimulator(hz);
       const el = makeElement() as any;
 
-      logic.attachEvents!(el, sim as any, pinMap({ DIN: 6 }));
+      logic.attachEvents!(el, sim as any, pinMap({ DIN: 6 }), 'test-comp');
       sim.sendPixel(0x12, 0x34, 0x56);
 
       expect(el.r).toBeCloseTo(0x12 / 255, 5);
@@ -803,7 +803,7 @@ describe('WS2812 edge decode — scales to the board clock', () => {
         const logic = PartSimulationRegistry.get('neopixel')!;
         const sim = makeBitBangSimulator(hz);
         const el = makeElement() as any;
-        logic.attachEvents!(el, sim as any, pinMap({ DIN: 6 }));
+        logic.attachEvents!(el, sim as any, pinMap({ DIN: 6 }), 'test-comp');
         sim.sendPixel(0xf0, 0x0f, 0xaa, timing);
         expect(el.r).toBeCloseTo(0xf0 / 255, 5);
         expect(el.g).toBeCloseTo(0x0f / 255, 5);
@@ -816,7 +816,7 @@ describe('WS2812 edge decode — scales to the board clock', () => {
     const logic = PartSimulationRegistry.get('neopixel')!;
     const sim = makeBitBangSimulator(125_000_000);
     const el = makeElement() as any;
-    logic.attachEvents!(el, sim as any, pinMap({ DIN: 6 }));
+    logic.attachEvents!(el, sim as any, pinMap({ DIN: 6 }), 'test-comp');
     sim.sendPixel(255, 255, 255);
     expect(el.r).toBe(1);
     expect(el.g).toBe(1);
@@ -850,7 +850,7 @@ describe('WS2812 edge decode — scales to the board clock', () => {
       getCurrentCycles: () => t,
     };
     const el = makeElement() as any;
-    logic.attachEvents!(el, sim as any, pinMap({ DIN: 6 }));
+    logic.attachEvents!(el, sim as any, pinMap({ DIN: 6 }), 'test-comp');
 
     t += 4000; // latch
     for (const byte of [0x00, 0xff, 0x00]) {
@@ -878,7 +878,7 @@ describe('WS2812 edge decode — scales to the board clock', () => {
     (sim as any).getCurrentCycles = () => -1;
     const el = makeElement() as any;
 
-    logic.attachEvents!(el, sim as any, pinMap({ DIN: 6 }));
+    logic.attachEvents!(el, sim as any, pinMap({ DIN: 6 }), 'test-comp');
 
     expect(sim.pinManager.onPinChange).not.toHaveBeenCalled();
   });
@@ -932,7 +932,7 @@ describe('WS2812 parts — hardware-decoded frames (ESP32 RMT)', () => {
     const sim = makeRmtSimulator();
     const el = makeElement() as any;
 
-    logic.attachEvents!(el, sim as any, pinMap({ DIN: 6 }));
+    logic.attachEvents!(el, sim as any, pinMap({ DIN: 6 }), 'test-comp');
     expect(sim.subscribeWs2812).toHaveBeenCalledWith(6, expect.any(Function));
 
     sim.emitFrame(6, [{ r: 255, g: 0, b: 0 }]);
@@ -947,7 +947,7 @@ describe('WS2812 parts — hardware-decoded frames (ESP32 RMT)', () => {
     const el = makeElement() as any;
     el.setPixel = vi.fn();
 
-    logic.attachEvents!(el, sim as any, pinMap({ DIN: 6 }));
+    logic.attachEvents!(el, sim as any, pinMap({ DIN: 6 }), 'test-comp');
     sim.emitFrame(6, [
       { r: 1, g: 2, b: 3 },
       { r: 4, g: 5, b: 6 },
@@ -964,7 +964,7 @@ describe('WS2812 parts — hardware-decoded frames (ESP32 RMT)', () => {
     el.setPixel = vi.fn();
     el.cols = 2;
 
-    logic.attachEvents!(el, sim as any, pinMap({ DIN: 6 }));
+    logic.attachEvents!(el, sim as any, pinMap({ DIN: 6 }), 'test-comp');
     sim.emitFrame(6, [
       { r: 1, g: 1, b: 1 },
       { r: 2, g: 2, b: 2 },
@@ -981,7 +981,7 @@ describe('WS2812 parts — hardware-decoded frames (ESP32 RMT)', () => {
     const sim = makeRmtSimulator();
     const el = makeElement() as any;
 
-    const cleanup = logic.attachEvents!(el, sim as any, pinMap({ DIN: 6 }));
+    const cleanup = logic.attachEvents!(el, sim as any, pinMap({ DIN: 6 }), 'test-comp');
     cleanup!();
     sim.emitFrame(6, [{ r: 255, g: 255, b: 255 }]);
     expect(el.r).toBeUndefined();
@@ -992,7 +992,7 @@ describe('WS2812 parts — hardware-decoded frames (ESP32 RMT)', () => {
     const sim = makeSimulator(); // no subscribeWs2812
     const el = makeElement() as any;
 
-    const cleanup = logic.attachEvents!(el, sim as any, pinMap({ DIN: 6 }));
+    const cleanup = logic.attachEvents!(el, sim as any, pinMap({ DIN: 6 }), 'test-comp');
 
     expect(sim.pinManager.onPinChange).toHaveBeenCalledWith(6, expect.any(Function));
     expect(() => cleanup!()).not.toThrow();

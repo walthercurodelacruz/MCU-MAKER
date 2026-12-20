@@ -3,7 +3,7 @@
 # install-deps-linux.sh - Instala dependencias del sistema, Node.js, Rust, Arduino CLI,
 # pyserial y las 4 plataformas canónicas de Arduino (AVR, ATtiny, ESP32, RP2040)
 # en distribuciones Linux basadas en Debian/Ubuntu (.deb) y Fedora/RHEL/openSUSE (.rpm)
-# para que MCU Maker v1.2.0 esté 100% listo al primer uso.
+# para que MCU Maker v1.4.0 esté 100% listo al primer uso.
 #
 
 set -euo pipefail

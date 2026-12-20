@@ -67,38 +67,7 @@ const COMP_DEFS: Record<string, CompDef> = {
   'wokwi-servo': { svg: 'servo.svg', w: 170, h: 120 },
 };
 
-// ── Inline ATtiny85 SVG (no wokwi-element exists for this DIP-8 chip) ───────
-// Small schematic-style DIP-8 so multi-board ATtiny85 examples render in the
-// gallery preview. Sizes match the canvas board size (160×100 — see
-// `BoardOnCanvas.tsx::BOARD_SIZE.attiny85`) so wire centres land on the chip.
-const Attiny85InlinePreview: React.FC<{ w: number; h: number }> = ({ w, h }) => (
-  <svg width={w} height={h} viewBox="0 0 160 100" xmlns="http://www.w3.org/2000/svg">
-    {/* Pin stubs (left + right, 4 each) */}
-    {[20, 40, 60, 80].map((py) => (
-      <g key={py}>
-        <line x1="30" y1={py} x2="2" y2={py} stroke="#aaa" strokeWidth="3" strokeLinecap="round" />
-        <line
-          x1="130"
-          y1={py}
-          x2="158"
-          y2={py}
-          stroke="#aaa"
-          strokeWidth="3"
-          strokeLinecap="round"
-        />
-      </g>
-    ))}
-    {/* IC body */}
-    <rect x="30" y="10" width="100" height="80" rx="4" fill="#1a1a2e" stroke="#4a4a7a" strokeWidth="1.5" />
-    <path d="M73 10 A7 7 0 0 1 87 10" fill="none" stroke="#4a4a7a" strokeWidth="1.5" />
-    <text x="80" y="48" fontSize="10" fontWeight="bold" fontFamily="monospace" fill="#c8c8f0" textAnchor="middle">
-      ATtiny85
-    </text>
-    <text x="80" y="62" fontSize="8" fontFamily="monospace" fill="#7a7aaa" textAnchor="middle">
-      8-bit AVR
-    </text>
-  </svg>
-);
+// Inline ATtiny85 SVG helper removed (unused); board SVG definitions follow below.
 
 // Board SVG definitions — used when the board is implicit (pico / esp32 pattern)
 // or when a multi-board example references the board by `boardKind`.

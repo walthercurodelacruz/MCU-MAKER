@@ -9,6 +9,7 @@
  * was the only sentence the seam could produce.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { BoardKind } from '../types/board';
 import {
   BOARD_RUN_REFUSED_EVENT,
   blockedByBoardGate,
@@ -60,9 +61,9 @@ describe('board gate actions', () => {
   });
 
   it('with no overlay everything is allowed, for both actions', () => {
-    expect(boardGateVerdict('stm32-bluepill', 'add')).toEqual({ decision: 'allow' });
-    expect(boardGateVerdict('stm32-bluepill', 'run')).toEqual({ decision: 'allow' });
-    expect(boardGateDecision('raspberry-pi-4')).toBe('allow');
+    expect(boardGateVerdict('stm32-bluepill' as BoardKind, 'add')).toEqual({ decision: 'allow' });
+    expect(boardGateVerdict('stm32-bluepill' as BoardKind, 'run')).toEqual({ decision: 'allow' });
+    expect(boardGateDecision('raspberry-pi-4' as BoardKind)).toBe('allow');
   });
 
   it('a non-Pro board never consults the impl', () => {
@@ -78,8 +79,8 @@ describe('board gate actions', () => {
       seen.push(action);
       return action === 'add' ? 'allow' : 'block';
     });
-    expect(boardGateDecision('stm32-bluepill', 'add')).toBe('allow');
-    expect(boardGateDecision('stm32-bluepill', 'run')).toBe('block');
+    expect(boardGateDecision('stm32-bluepill' as BoardKind, 'add')).toBe('allow');
+    expect(boardGateDecision('stm32-bluepill' as BoardKind, 'run')).toBe('block');
     expect(seen).toEqual(['add', 'run']);
   });
 
@@ -89,13 +90,13 @@ describe('board gate actions', () => {
       seen.push(action);
       return 'allow';
     });
-    boardGateDecision('raspberry-pi-3');
+    boardGateDecision('raspberry-pi-3' as BoardKind);
     expect(seen).toEqual(['run']);
   });
 
   it('a string verdict is normalised to the object form', () => {
     installBoardGateImpl(() => 'block');
-    expect(boardGateVerdict('stm32-bluepill', 'run')).toEqual({ decision: 'block' });
+    expect(boardGateVerdict('stm32-bluepill' as BoardKind, 'run')).toEqual({ decision: 'block' });
   });
 
   it('an impl that throws fails open', () => {
@@ -103,7 +104,7 @@ describe('board gate actions', () => {
     installBoardGateImpl(() => {
       throw new Error('boom');
     });
-    expect(boardGateVerdict('stm32-bluepill', 'run')).toEqual({ decision: 'allow' });
+    expect(boardGateVerdict('stm32-bluepill' as BoardKind, 'run')).toEqual({ decision: 'allow' });
     warn.mockRestore();
   });
 
@@ -115,7 +116,7 @@ describe('board gate actions', () => {
       requiredPlan: 'maker',
       cta: 'pricing',
     }));
-    expect(blockedByBoardGate('stm32-bluepill', 'run')).toBe(true);
+    expect(blockedByBoardGate('stm32-bluepill' as BoardKind, 'run')).toBe(true);
     expect(stub.dispatched).toEqual([
       {
         type: 'mcu-maker-pro-upgrade-prompt',
@@ -132,7 +133,7 @@ describe('board gate actions', () => {
 
   it('a bare block keeps the family feature name and no extra words', () => {
     installBoardGateImpl(() => 'block');
-    expect(blockedByBoardGate('raspberry-pi-5', 'run')).toBe(true);
+    expect(blockedByBoardGate('raspberry-pi-5' as BoardKind, 'run')).toBe(true);
     expect(stub.dispatched).toEqual([
       {
         type: 'mcu-maker-pro-upgrade-prompt',
@@ -143,7 +144,7 @@ describe('board gate actions', () => {
 
   it('blockedByBoardGate on an allow fires nothing and returns false', () => {
     installBoardGateImpl(() => 'allow');
-    expect(blockedByBoardGate('stm32-bluepill', 'add')).toBe(false);
+    expect(blockedByBoardGate('stm32-bluepill' as BoardKind, 'add')).toBe(false);
     expect(stub.dispatched).toEqual([]);
   });
 
@@ -152,14 +153,14 @@ describe('board gate actions', () => {
     stub.win.addEventListener(BOARD_RUN_REFUSED_EVENT, (e) => got.push(e.detail));
     reportBoardRunRefused({
       boardId: 'board-1',
-      kind: 'stm32-bluepill',
+      kind: 'stm32-bluepill' as BoardKind,
       message: 'the server said no',
       code: 'some_overlay_code',
     });
     expect(got).toEqual([
       {
         boardId: 'board-1',
-        kind: 'stm32-bluepill',
+        kind: 'stm32-bluepill' as BoardKind,
         message: 'the server said no',
         code: 'some_overlay_code',
       },

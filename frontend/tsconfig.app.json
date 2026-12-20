@@ -15,6 +15,10 @@
     "moduleDetection": "force",
     "noEmit": true,
     "jsx": "react-jsx",
+    "paths": {
+      "@pro/*": ["./src/__pro_stub__/*"],
+      "@mcu_maker/*": ["./src/*"]
+    },
 
     /* Linting */
     "strict": true,

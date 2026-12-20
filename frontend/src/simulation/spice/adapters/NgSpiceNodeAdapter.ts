@@ -88,7 +88,12 @@ export class NgSpiceNodeAdapter implements SolverPort {
   private readonly wasmDir: string;
   private stdoutBuffer: string[] = [];
   private stderrBuffer: string[] = [];
+  /** Retained to prevent GC of Emscripten function pointers while the adapter is alive. */
   private callbackPointers: number[] = [];
+
+  get retainedCallbackCount(): number {
+    return this.callbackPointers.length;
+  }
 
   constructor(opts: { wasmDir?: string } = {}) {
     this.wasmDir = opts.wasmDir ?? defaultWasmDir();
@@ -118,15 +123,15 @@ export class NgSpiceNodeAdapter implements SolverPort {
     this.api = {
       init: M.cwrap('ngSpice_Init', 'number', [
         'number', 'number', 'number', 'number', 'number', 'number', 'number',
-      ]),
-      command: M.cwrap('ngSpice_Command', 'number', ['string']),
-      circ: M.cwrap('ngSpice_Circ', 'number', ['number']),
-      allVecs: M.cwrap('ngSpice_AllVecs', 'number', ['string']),
-      curPlot: M.cwrap('ngSpice_CurPlot', 'string', []),
-      getVecInfo: M.cwrap('ngGet_Vec_Info', 'number', ['string']),
-      reset: M.cwrap('ngSpice_Reset', 'number', []),
-      nospiceinit: M.cwrap('ngSpice_nospiceinit', 'number', []),
-      setInputPath: M.cwrap('ngCM_Input_Path', 'number', ['string']),
+      ]) as NgSpiceApi['init'],
+      command: M.cwrap('ngSpice_Command', 'number', ['string']) as NgSpiceApi['command'],
+      circ: M.cwrap('ngSpice_Circ', 'number', ['number']) as NgSpiceApi['circ'],
+      allVecs: M.cwrap('ngSpice_AllVecs', 'number', ['string']) as NgSpiceApi['allVecs'],
+      curPlot: M.cwrap('ngSpice_CurPlot', 'string', []) as NgSpiceApi['curPlot'],
+      getVecInfo: M.cwrap('ngGet_Vec_Info', 'number', ['string']) as NgSpiceApi['getVecInfo'],
+      reset: M.cwrap('ngSpice_Reset', 'number', []) as NgSpiceApi['reset'],
+      nospiceinit: M.cwrap('ngSpice_nospiceinit', 'number', []) as NgSpiceApi['nospiceinit'],
+      setInputPath: M.cwrap('ngCM_Input_Path', 'number', ['string']) as NgSpiceApi['setInputPath'],
     };
   }
 

@@ -15,7 +15,7 @@ describe('appendSimulatorNote', () => {
     const { useSimulatorStore, getBoardBridge, appendSimulatorNote } = await import(
       '../store/useSimulatorStore'
     );
-    const id = useSimulatorStore.getState().addBoard('raspberry-pi-5', 10, 10);
+    const id = useSimulatorStore.getState().addBoard('raspberry-pi-5' as never, 10, 10);
     const bridge = getBoardBridge(id)!;
 
     // What PiTerminal does on mount: write to xterm, then chain to the store.

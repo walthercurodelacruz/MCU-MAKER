@@ -150,7 +150,7 @@ const PINS_ESP32_C3 = [
 
 // ESP32 DevKit C V4: 27.9 mm × 56.628 mm → 140 × 283 px
 // Left col: x = 1.22 mm → 6 px  |  Right col: x = 26.66 mm → 133 px
-const PINS_ESP32_DEVKIT_C_V4 = [
+export const PINS_ESP32_DEVKIT_C_V4 = [
   { name: '3V3', x: 6, y: 38 },
   { name: 'EN', x: 6, y: 51 },
   { name: 'VP', x: 6, y: 64 },
@@ -193,7 +193,7 @@ const PINS_ESP32_DEVKIT_C_V4 = [
 
 // Wemos Lolin32 Lite: 25.6 mm × 50 mm → 128 × 250 px
 // Left col: x = 1.4 mm → 7 px  |  Right col: x = 24.26 mm → 121 px
-const PINS_WEMOS_LOLIN32 = [
+export const PINS_WEMOS_LOLIN32 = [
   { name: 'VP', x: 7, y: 37 },
   { name: 'VN', x: 7, y: 50 },
   { name: 'EN', x: 7, y: 62 },
@@ -242,11 +242,11 @@ const PINS_XIAO_ESP32_S3 = [
 ];
 
 // Seeed XIAO ESP32-C3: 18.1 mm × 23.4 mm → 91 × 117 px (same form as XIAO ESP32-S3)
-const PINS_XIAO_ESP32_C3 = PINS_XIAO_ESP32_S3;
+export const PINS_XIAO_ESP32_C3 = PINS_XIAO_ESP32_S3;
 
 // Aitewinrobot ESP32-C3 SuperMini: 18.0 mm × 24.576 mm → 90 × 123 px
 // Left col: x = 1.46 mm → 7 px  |  Right col: x = 16.70 mm → 84 px
-const PINS_AITEWIN_C3 = [
+export const PINS_AITEWIN_C3 = [
   { name: '5', x: 7, y: 16 },
   { name: '6', x: 7, y: 29 },
   { name: '7', x: 7, y: 42 },

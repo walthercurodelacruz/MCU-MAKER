@@ -302,7 +302,7 @@ describe('QEMU ESP32: bytes across the socket', () => {
 
 describe('QEMU STM32: the same lane', () => {
   it('names the USART from the pin table: PA9/PA10 is USART1 (0), PA2/PA3 is USART2 (1)', () => {
-    const id = useSimulatorStore.getState().addBoard('stm32-bluepill', 0, 0);
+    const id = useSimulatorStore.getState().addBoard('stm32-bluepill' as never, 0, 0);
     endpoint(id, 'modem', 'PA9', 'PA10', { baud: 9600 });
     endpoint(id, 'gps', null, 'PA3', { baud: 9600 });
     const ws = startStm32(id);
@@ -313,7 +313,7 @@ describe('QEMU STM32: the same lane', () => {
   });
 
   it("the guest's bytes reach the endpoint on its USART, and its answer goes back to that USART", async () => {
-    const id = useSimulatorStore.getState().addBoard('stm32-bluepill', 0, 0);
+    const id = useSimulatorStore.getState().addBoard('stm32-bluepill' as never, 0, 0);
     const { modem, handle } = endpoint(id, 'modem', 'PA2', 'PA3');
     const ws = startStm32(id);
     ws.push('serial_output', { data: 'AT\r\n', uart: 1 });
@@ -328,7 +328,7 @@ describe('QEMU STM32: the same lane', () => {
   });
 
   it('a membership change mid-run sends the UART half alone', async () => {
-    const id = useSimulatorStore.getState().addBoard('stm32-bluepill', 0, 0);
+    const id = useSimulatorStore.getState().addBoard('stm32-bluepill' as never, 0, 0);
     const ws = startStm32(id);
     const before = ws.sent.length;
     endpoint(id, 'modem', 'PA9', 'PA10');
@@ -338,7 +338,7 @@ describe('QEMU STM32: the same lane', () => {
   });
 
   it('publishes every USART of the Blue Pill as a port', () => {
-    const id = useSimulatorStore.getState().addBoard('stm32-bluepill', 0, 0);
+    const id = useSimulatorStore.getState().addBoard('stm32-bluepill' as never, 0, 0);
     const ports = (getBoardSimulator(id) as unknown as Shim).getBusBinding().uart ?? [];
     expect(ports.map((p) => p.unit)).toEqual([0, 1, 2]);
     expect(ports.map((p) => p.name)).toEqual(['USART1', 'USART2', 'USART3']);
