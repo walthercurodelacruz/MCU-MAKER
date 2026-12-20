@@ -107,7 +107,7 @@ pub struct WarmupStatus {
 }
 
 fn spawn_warmup_poller(
-    process_mgr: Arc<ProcessManager>,
+    weak_mgr: std::sync::Weak<ProcessManager>,
     warmup_status: Arc<Mutex<Option<WarmupStatus>>>,
     warmup_screen_open: Arc<AtomicBool>,
     warmup_auto_checked: Arc<AtomicBool>,
@@ -119,11 +119,14 @@ fn spawn_warmup_poller(
         };
         rt.block_on(async move {
             let client = reqwest::Client::builder()
-                .timeout(std::time::Duration::from_secs(3))
+                .timeout(std::time::Duration::from_secs(10))
                 .build()
                 .unwrap_or_else(|_| reqwest::Client::new());
 
             loop {
+                let Some(process_mgr) = weak_mgr.upgrade() else {
+                    break;
+                };
                 let port = *process_mgr
                     .server_port
                     .lock()
@@ -133,32 +136,66 @@ fn spawn_warmup_poller(
                 let mut sleep_ms = 600u64;
                 if let Ok(resp) = client.get(&status_url).send().await {
                     if let Ok(mut st) = resp.json::<WarmupStatus>().await {
-                        // On very first contact after launch, if boards aren't precompiled yet,
-                        // automatically start warmup and open the first-launch loading screen.
-                        if !warmup_auto_checked.swap(true, Ordering::SeqCst) {
+                        // On first contact after launch (retrying until resolved if POST fails),
+                        // automatically start warmup when boards aren't precompiled yet.
+                        if !warmup_auto_checked.load(Ordering::SeqCst) {
                             if st.needs_warmup && st.state == "idle" {
-                                process_mgr.add_log(
-                                    "INFO",
-                                    "Primer arranque detectado: iniciando precompilación de las 9 tarjetas para aceleración de compilaciones...",
-                                );
                                 warmup_screen_open.store(true, Ordering::SeqCst);
                                 let start_url = format!("http://127.0.0.1:{}/api/warmup/start", port);
-                                if let Ok(sr) = client
+                                match client
                                     .post(&start_url)
                                     .json(&serde_json::json!({ "force": false }))
                                     .send()
                                     .await
                                 {
-                                    if let Ok(started_st) = sr.json::<WarmupStatus>().await {
-                                        st = started_st;
+                                    Ok(sr) if sr.status().is_success() => {
+                                        if let Ok(started_st) = sr.json::<WarmupStatus>().await {
+                                            if started_st.state != "idle" || !started_st.needs_warmup {
+                                                warmup_auto_checked.store(true, Ordering::SeqCst);
+                                                process_mgr.add_log(
+                                                    "INFO",
+                                                    "Primer arranque detectado: iniciando precompilación de las 9 tarjetas para aceleración de compilaciones...",
+                                                );
+                                            }
+                                            st = started_st;
+                                        }
+                                    }
+                                    Ok(sr) => {
+                                        process_mgr.add_log(
+                                            "WARN",
+                                            &format!(
+                                                "Respuesta inesperada al iniciar precompilación automática (HTTP {}). Reintentando...",
+                                                sr.status()
+                                            ),
+                                        );
+                                    }
+                                    Err(err) => {
+                                        process_mgr.add_log(
+                                            "WARN",
+                                            &format!(
+                                                "No se pudo iniciar precompilación automática ({}). Reintentando...",
+                                                err
+                                            ),
+                                        );
                                     }
                                 }
-                            } else if st.state == "running" {
-                                warmup_screen_open.store(true, Ordering::SeqCst);
+                            } else {
+                                if st.state == "running" {
+                                    warmup_screen_open.store(true, Ordering::SeqCst);
+                                    process_mgr.add_log(
+                                        "INFO",
+                                        "Precompilación automática de tarjetas en curso...",
+                                    );
+                                }
+                                warmup_auto_checked.store(true, Ordering::SeqCst);
                             }
                         }
 
-                        sleep_ms = if st.state == "running" { 450 } else { 3000 };
+                        sleep_ms = if st.state == "running" || warmup_screen_open.load(Ordering::SeqCst) {
+                            450
+                        } else {
+                            3000
+                        };
                         *warmup_status.lock().unwrap_or_else(|e| e.into_inner()) = Some(st);
                     }
                 }
@@ -254,7 +291,7 @@ impl LauncherApp {
         let warmup_screen_open = Arc::new(AtomicBool::new(false));
         let warmup_auto_checked = Arc::new(AtomicBool::new(false));
         spawn_warmup_poller(
-            mgr.clone(),
+            Arc::downgrade(&mgr),
             warmup_status.clone(),
             warmup_screen_open.clone(),
             warmup_auto_checked,
@@ -277,12 +314,71 @@ impl LauncherApp {
 
     pub fn trigger_warmup(&self, force: bool) {
         self.warmup_screen_open.store(true, Ordering::SeqCst);
+        {
+            let mut guard = self.warmup_status.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(ref mut st) = *guard {
+                st.state = "running".to_string();
+                st.failed = 0;
+                st.elapsed_secs = 0.0;
+                st.needs_warmup = true;
+                if force {
+                    st.completed = 0;
+                    st.progress = 0.0;
+                    st.current_board = None;
+                    for b in &mut st.boards {
+                        b.status = "pending".to_string();
+                        b.elapsed_secs = None;
+                        b.error = None;
+                    }
+                }
+            }
+        }
         let port = self.server_port;
-        bg_post_json(
-            format!("http://127.0.0.1:{}/api/warmup/start", port),
-            Some(serde_json::json!({ "force": force })),
-        );
-        self.process_mgr.add_log("INFO", "Iniciando precompilación de las 9 tarjetas...");
+        let warmup_status = self.warmup_status.clone();
+        let process_mgr = self.process_mgr.clone();
+        let url = format!("http://127.0.0.1:{}/api/warmup/start", port);
+        std::thread::spawn(move || {
+            let rt = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+                Ok(rt) => rt,
+                Err(_) => return,
+            };
+            rt.block_on(async move {
+                let client = reqwest::Client::builder()
+                    .timeout(std::time::Duration::from_secs(10))
+                    .build()
+                    .unwrap_or_else(|_| reqwest::Client::new());
+                match client
+                    .post(&url)
+                    .json(&serde_json::json!({ "force": force }))
+                    .send()
+                    .await
+                {
+                    Ok(resp) if resp.status().is_success() => {
+                        if let Ok(started_st) = resp.json::<WarmupStatus>().await {
+                            *warmup_status.lock().unwrap_or_else(|e| e.into_inner()) = Some(started_st);
+                        }
+                    }
+                    Ok(resp) => {
+                        process_mgr.add_log(
+                            "WARN",
+                            &format!("No se pudo iniciar optimización de tarjetas (HTTP {}).", resp.status()),
+                        );
+                    }
+                    Err(err) => {
+                        process_mgr.add_log(
+                            "WARN",
+                            &format!("Error conectando con el servidor para optimizar tarjetas: {}", err),
+                        );
+                    }
+                }
+            });
+        });
+        let msg = if force {
+            "Forzando precompilación completa de las 9 tarjetas..."
+        } else {
+            "Iniciando precompilación de las 9 tarjetas..."
+        };
+        self.process_mgr.add_log("INFO", msg);
     }
 
     pub fn cancel_warmup(&self) {
@@ -401,6 +497,12 @@ fn render_tab_button(ui: &mut egui::Ui, is_selected: bool, icon: &str, label: &s
     ui.painter().galley(label_pos, label_galley, label_color);
 
     response.clicked()
+}
+
+impl Drop for LauncherApp {
+    fn drop(&mut self) {
+        self.process_mgr.stop_server();
+    }
 }
 
 impl eframe::App for LauncherApp {
@@ -642,6 +744,19 @@ impl LauncherApp {
                                         Color32::from_rgba_unmultiplied(16, 185, 129, 32),
                                         Some(Color32::from_rgba_unmultiplied(16, 185, 129, 100)),
                                     );
+                                } else {
+                                    let (pill_label, pill_color) = if state == "cancelled" {
+                                        ("OMITIDA", COLOR_AMBER)
+                                    } else {
+                                        ("EN ESPERA", COLOR_TEXT_MUTED)
+                                    };
+                                    render_pill(
+                                        ui,
+                                        pill_label,
+                                        pill_color,
+                                        Color32::from_rgba_unmultiplied(148, 163, 184, 24),
+                                        Some(Color32::from_rgba_unmultiplied(148, 163, 184, 80)),
+                                    );
                                 }
                             });
                             ui.add_space(3.0);
@@ -773,7 +888,13 @@ impl LauncherApp {
                             {
                                 self.warmup_screen_open.store(false, Ordering::SeqCst);
                             }
-                        } else {
+                            if ui
+                                .add(Button::new(RichText::new(format!("{}  Forzar Optimización", ICON_RESTART)).size(12.0)))
+                                .clicked()
+                            {
+                                self.trigger_warmup(true);
+                            }
+                        } else if is_running {
                             if ui
                                 .add(
                                     Button::new(
@@ -793,6 +914,33 @@ impl LauncherApp {
                                 .clicked()
                             {
                                 self.cancel_warmup();
+                            }
+                        } else {
+                            if ui
+                                .add(
+                                    Button::new(
+                                        RichText::new(format!("{}  Iniciar Optimización", ICON_BOLT))
+                                            .color(Color32::from_rgb(11, 15, 25))
+                                            .size(12.0)
+                                            .strong(),
+                                    )
+                                    .fill(COLOR_CYAN),
+                                )
+                                .clicked()
+                            {
+                                self.trigger_warmup(false);
+                            }
+                            if ui
+                                .add(Button::new(RichText::new(format!("{}  Forzar Todas (9/9)", ICON_RESTART)).size(12.0)))
+                                .clicked()
+                            {
+                                self.trigger_warmup(true);
+                            }
+                            if ui
+                                .add(Button::new(RichText::new("Cerrar").size(12.0)))
+                                .clicked()
+                            {
+                                self.warmup_screen_open.store(false, Ordering::SeqCst);
                             }
                         }
                     });
@@ -878,8 +1026,33 @@ impl LauncherApp {
                 }
 
                 if let Some(ref ws) = warmup_snap {
-                    if ws.state == "done" && ws.failed == 0 {
+                    if ws.state == "running" {
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if ui
+                                .add(Button::new(
+                                    RichText::new(format!(
+                                        "{}  Optimizando ({}/{})",
+                                        ICON_BOLT, ws.completed, ws.total
+                                    ))
+                                    .size(12.0)
+                                    .color(COLOR_CYAN_LIGHT),
+                                ))
+                                .clicked()
+                            {
+                                self.warmup_screen_open.store(true, Ordering::SeqCst);
+                            }
+                        });
+                    } else if ws.state == "done" && ws.failed == 0 && !ws.needs_warmup {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if ui
+                                .add(Button::new(
+                                    RichText::new(format!("{}  Forzar Optimización", ICON_RESTART))
+                                        .size(12.0),
+                                ))
+                                .clicked()
+                            {
+                                self.trigger_warmup(true);
+                            }
                             render_pill(
                                 ui,
                                 &format!("{}  {}/{} TARJETAS OPTIMIZADAS", ICON_CHECK, ws.completed, ws.total),
@@ -888,19 +1061,31 @@ impl LauncherApp {
                                 Some(Color32::from_rgba_unmultiplied(16, 185, 129, 95)),
                             );
                         });
-                    } else if ws.state != "running" && ws.needs_warmup {
-                        if ui
-                            .add(Button::new(
-                                RichText::new(format!(
-                                    "{}  Precompilar Tarjetas ({}/{})",
-                                    ICON_BOLT, ws.completed, ws.total
+                    } else {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if ui
+                                .add(Button::new(
+                                    RichText::new(format!("{}  Forzar Optimización", ICON_RESTART))
+                                        .size(12.0),
                                 ))
-                                .size(12.0),
-                            ))
-                            .clicked()
-                        {
-                            self.trigger_warmup(false);
-                        }
+                                .clicked()
+                            {
+                                self.trigger_warmup(true);
+                            }
+                            if ws.needs_warmup
+                                && ui
+                                    .add(Button::new(
+                                        RichText::new(format!(
+                                            "{}  Optimizar Tarjetas ({}/{})",
+                                            ICON_BOLT, ws.completed, ws.total
+                                        ))
+                                        .size(12.0),
+                                    ))
+                                    .clicked()
+                            {
+                                self.trigger_warmup(false);
+                            }
+                        });
                     }
                 }
             });
@@ -1153,8 +1338,8 @@ impl LauncherApp {
                         self.wifi_status_msg = Some(format!("{}  Caché purgada correctamente", ICON_CHECK));
                         self.process_mgr.add_log("INFO", "Caché de compilación purgada manualmente.");
                     }
-                    if ui.add(Button::new(RichText::new(format!("{}  Precompilar 9 Tarjetas", ICON_CHIP)).size(12.0))).clicked() {
-                        self.trigger_warmup(false);
+                    if ui.add(Button::new(RichText::new(format!("{}  Forzar Optimización (9 Tarjetas)", ICON_RESTART)).size(12.0))).clicked() {
+                        self.trigger_warmup(true);
                     }
                     if let Some(ref msg) = self.wifi_status_msg {
                         ui.label(RichText::new(msg).color(COLOR_GREEN).size(12.0).strong());

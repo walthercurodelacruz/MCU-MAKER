@@ -27,7 +27,7 @@ import { useEditorStore, type EditorViewMode } from '../../store/useEditorStore'
 import { useThemeMode } from '../../hooks/useTheme';
 import type { ThemeMode } from '../../lib/theme';
 import { LOCALES, LOCALE_META, type Locale } from '../../i18n/config';
-import { getLocaleFromPath, switchLocale } from '../../i18n/path';
+import { getLocaleFromPath, localizedPath, switchLocale } from '../../i18n/path';
 import {
   hasEditorCommand,
   runEditorCommand,
@@ -36,7 +36,7 @@ import {
   type EditorCommandId,
 } from '../../lib/editorCommands';
 import './EditorMenuBar.css';
-import { GITHUB_URL } from '../../config/project';
+import { GITHUB_URL, GITHUB_README_URL, WALTHER_BLOG_URL } from '../../config/project';
 
 type Item =
   | {
@@ -56,15 +56,7 @@ type Item =
   | { kind: 'link'; href: string; label: string }
   | { kind: 'separator' };
 
-// Same links the desktop app's Help menu opens (pro/desktop menu.rs) — the
-// web editor mirrors that structure so both feel like one product. They
-// replace the marketing nav this header no longer shows, opening in a new
-// tab so the editor (and any unsaved work) stays put.
-const DISCORD_URL = 'https://discord.gg/3mARjJrh4E';
-// In the OSS build the marketing pages live on mcumaker.dev, not in this app
-// (the overlay registers them only in pro builds) — link absolute, exactly
-// like the desktop app's Help menu does.
-const SITE = import.meta.env.VITE_PRO_BUILD ? '' : 'https://mcumaker.dev';
+const BLOG_URL = WALTHER_BLOG_URL;
 
 export const EditorMenuBar: React.FC = () => {
   const { t } = useTranslation();
@@ -132,7 +124,7 @@ export const EditorMenuBar: React.FC = () => {
     },
     { kind: 'separator' },
     { kind: 'command', id: 'project.import', label: t('editor.toolbar.importLabel', 'Import project') },
-    { kind: 'command', id: 'project.exportVlx', label: t('editor.toolbar.exportVlxLabel', 'Export project (.vlx)') },
+    { kind: 'command', id: 'project.exportVlx', label: t('editor.toolbar.exportVlxLabel', 'Exportar proyecto (.mcum)') },
     { kind: 'command', id: 'project.export', label: t('editor.toolbar.exportLabel', 'Export project (.zip)') },
     { kind: 'separator' },
     { kind: 'command', id: 'project.share', label: t('editor.toolbar.shareLabel', 'Share / Embed') },
@@ -165,19 +157,17 @@ export const EditorMenuBar: React.FC = () => {
     {
       kind: 'command',
       id: 'help.whatsNew',
-      label: t('news.kicker', "What's new"),
+      label: t('news.kicker', 'Novedades'),
       optional: true,
     },
-    { kind: 'link', href: `${SITE}/docs`, label: t('header.nav.documentation', 'Documentation') },
-    { kind: 'link', href: '/examples', label: t('header.nav.examples', 'Examples') },
-    { kind: 'link', href: `${SITE}/pricing`, label: t('header.nav.pricing', 'Pricing') },
+    { kind: 'link', href: GITHUB_README_URL, label: t('header.nav.documentation', 'Documentación') },
+    { kind: 'link', href: localizedPath('/examples', currentLocale), label: t('header.nav.examples', 'Ejemplos') },
     { kind: 'separator' },
-    { kind: 'link', href: SITE || '/', label: t('editor.menu.home', 'MCU Maker Home') },
-    { kind: 'link', href: `${SITE}/blog/`, label: t('header.nav.blog', 'Blog') },
-    { kind: 'link', href: `${SITE}/about`, label: t('editor.menu.about', 'About MCU Maker') },
+    { kind: 'link', href: GITHUB_URL, label: t('editor.menu.home', 'MCU Home') },
+    { kind: 'link', href: BLOG_URL, label: t('header.nav.blog', 'Blog') },
+    { kind: 'link', href: GITHUB_URL, label: t('editor.menu.about', 'Sobre MCU Maker') },
     { kind: 'separator' },
-    { kind: 'link', href: DISCORD_URL, label: t('editor.menu.discord', 'Discord Community') },
-    { kind: 'link', href: GITHUB_URL, label: t('editor.menu.github', 'GitHub Repository') },
+    { kind: 'link', href: GITHUB_URL, label: t('editor.menu.github', 'GitHub') },
   ];
 
   // Undo/redo render specially above (live canvas history state); the rest
@@ -222,7 +212,7 @@ export const EditorMenuBar: React.FC = () => {
 
   const renderLink = (item: Extract<Item, { kind: 'link' }>): React.ReactNode => (
     <a
-      key={item.href}
+      key={`${item.label}-${item.href}`}
       role="menuitem"
       className="emb-item"
       href={item.href}
@@ -361,24 +351,20 @@ export const EditorMenuBar: React.FC = () => {
                 .map((item) => (item.kind === 'command' ? renderCommand(item) : null))}
               {accountItems.some(
                 (item) => item.kind === 'command' && hasEditorCommand(item.id),
-              ) && <div className="emb-separator" />}
-              {/* Pro account items (PRO badge, Subscribe / Manage
-                  subscription, licenses, history, replays, Privacy) mount
-                  here via the SAME user-menu slot the bottom-left account
-                  dropdown uses — one overlay renderer, two hosts. Clicking
-                  any of them closes this menu (they navigate or open their
-                  own modal). Empty in OSS builds. */}
-              <div
-                data-mcu-maker-slot="user-menu"
-                style={{ display: 'contents' }}
-                onClick={() => setOpen(null)}
-              />
-              <div className="emb-separator" />
-              {/* Language moved in here from its own top-level menu — the
-                  menubar was one trigger too wide once the AI chat docks. */}
-              <div className="emb-section-label">
-                {t('editor.menu.language', 'Language')}
-              </div>
+              ) && (
+                <>
+                  <div className="emb-separator" />
+                  <div
+                    data-mcu-maker-slot="user-menu"
+                    style={{ display: 'contents' }}
+                    onClick={() => setOpen(null)}
+                  />
+                  <div className="emb-separator" />
+                  <div className="emb-section-label">
+                    {t('editor.menu.language', 'Idioma')}
+                  </div>
+                </>
+              )}
               {LOCALES.map((loc) => (
                 <button
                   key={loc}
@@ -453,7 +439,7 @@ export const EditorMenuBar: React.FC = () => {
       {menu('file', t('editor.menu.file', 'File'), fileItems)}
       {menu('edit', t('editor.menu.edit', 'Edit'), editItems)}
       {menu('view', t('editor.menu.view', 'View'), viewItems)}
-      {menu('account', t('editor.menu.account', 'Account'), [])}
+      {menu('account', t('editor.menu.language', 'Idioma'), [])}
       {menu('help', t('editor.menu.help', 'Help'), helpItems)}
     </div>
   );

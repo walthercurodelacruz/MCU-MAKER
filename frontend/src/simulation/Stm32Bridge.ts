@@ -119,6 +119,9 @@ export class Stm32Bridge {
   onSpiBatch: ((bytes: Uint8Array) => void) | null = null;
 
   private socket: WebSocket | null = null;
+  get hasActiveSocket(): boolean {
+    return this.socket !== null;
+  }
   private _connected = false;
   private _pendingFirmware: string | null = null;
   private _pendingSensors: Array<Record<string, unknown>> = [];

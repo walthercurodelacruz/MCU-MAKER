@@ -16,12 +16,21 @@ import type { PinSourceState } from '../spice/types';
 import type { StoreSnapshot } from '../spice/storeAdapter';
 import type { Wire } from '../../types/wire';
 import { buildNetlist } from '../spice/NetlistBuilder';
-import { verifyCircuit, occupiedSourcePairs, sourcePairKey, type VerificationResult } from './circuitVerifier';
+import {
+  verifyCircuit,
+  occupiedSourcePairs,
+  sourcePairKey,
+  type VerificationResult,
+} from './circuitVerifier';
 
 /** The slice of the simulator store the pre-flight reads. */
 export interface PreflightState {
   components: Array<{ id: string; metadataId: string; properties: Record<string, unknown> }>;
-  wires: Array<{ id: string; start: { componentId: string; pinName: string }; end: { componentId: string; pinName: string } }>;
+  wires: Array<{
+    id: string;
+    start: { componentId: string; pinName: string };
+    end: { componentId: string; pinName: string };
+  }>;
   boards: Array<{ id: string; boardKind: string }>;
 }
 
@@ -63,8 +72,18 @@ export function buildPreflightSnapshot(state: PreflightState): PreflightSnapshot
   // "don't block".
   const bareWires: Wire[] = state.wires.map((w) => ({
     id: w.id,
-    start: { componentId: w.start.componentId, pinName: w.start.pinName },
-    end: { componentId: w.end.componentId, pinName: w.end.pinName },
+    start: {
+      componentId: w.start.componentId,
+      pinName: w.start.pinName,
+      x: (w.start as { x?: number }).x ?? 0,
+      y: (w.start as { y?: number }).y ?? 0,
+    },
+    end: {
+      componentId: w.end.componentId,
+      pinName: w.end.pinName,
+      x: (w.end as { x?: number }).x ?? 0,
+      y: (w.end as { y?: number }).y ?? 0,
+    },
     color: (w as { color?: string }).color ?? '#666',
     waypoints: (w as { waypoints?: Wire['waypoints'] }).waypoints ?? [],
   }));
@@ -75,7 +94,11 @@ export function buildPreflightSnapshot(state: PreflightState): PreflightSnapshot
       ...buildInputFromStore({
         components: state.components,
         wires: bareWires,
-        boards: state.boards.map((b) => ({ id: b.id, boardKind: b.boardKind as BoardKind, pinStates: {} })),
+        boards: state.boards.map((b) => ({
+          id: b.id,
+          boardKind: b.boardKind as BoardKind,
+          pinStates: {},
+        })),
       }),
       analysis: { kind: 'op' },
     });
@@ -131,6 +154,9 @@ export function buildPreflightSnapshot(state: PreflightState): PreflightSnapshot
 export async function verifyCircuitFromStore(): Promise<VerificationResult | null> {
   try {
     const sim = useSimulatorStore.getState();
+    // Fast-path: a canvas with zero wires cannot have any external short-circuit,
+    // LED over-current or resistor over-power; skip booting the cold ngspice-WASM worker.
+    if (sim.wires.length === 0) return null;
     // Skip if the circuit has not got anything analysable on it yet.
     const hasSource = sim.components.some(
       (c) =>
@@ -141,7 +167,11 @@ export async function verifyCircuitFromStore(): Promise<VerificationResult | nul
     if (!hasSource && sim.boards.length === 0) return null;
 
     const { snap, synthesizedPins } = buildPreflightSnapshot({
-      components: sim.components.map((c) => ({ id: c.id, metadataId: c.metadataId, properties: c.properties })),
+      components: sim.components.map((c) => ({
+        id: c.id,
+        metadataId: c.metadataId,
+        properties: c.properties,
+      })),
       wires: sim.wires,
       boards: sim.boards.map((b) => ({ id: b.id, boardKind: b.boardKind })),
     });

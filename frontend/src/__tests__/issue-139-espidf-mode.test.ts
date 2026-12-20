@@ -35,8 +35,8 @@ describe('issue #139 — BOARD_SUPPORTS_ESPIDF', () => {
       'arduino-uno',
       'raspberry-pi-pico',
       'pi-pico-w',
-      'raspberry-pi-3',
-      'stm32-bluepill',
+      'raspberry-pi-3' as BoardKind,
+      'stm32-bluepill' as BoardKind,
       'attiny85',
     ];
     for (const kind of NON_ESP32) {

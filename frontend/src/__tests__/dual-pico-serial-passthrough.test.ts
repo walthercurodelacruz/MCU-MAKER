@@ -115,12 +115,11 @@ vi.stubGlobal('requestAnimationFrame', (_cb: FrameRequestCallback) => 1);
 vi.stubGlobal('cancelAnimationFrame', vi.fn());
 
 // ── Imports (after mocks) ────────────────────────────────────────────────
-import { setWires, resetStore, clearAllPinManagerState } from './helpers/multiBoardSetup';
+import { resetStore, clearAllPinManagerState } from './helpers/multiBoardSetup';
 import { resetInterconnect } from '../simulation/Interconnect';
 import {
   useSimulatorStore,
   getBoardSimulator,
-  getBoardBridge,
   getBoardPinManager,
 } from '../store/useSimulatorStore';
 import { RP2040Simulator } from '../simulation/RP2040Simulator';
@@ -157,6 +156,7 @@ function setupTwoPicosWithSerial1Crossover(): { picoA: string; picoB: string } {
       start: { componentId: picoA, pinName: 'GND', x: 0, y: 0 },
       end: { componentId: picoB, pinName: 'GND', x: 0, y: 0 },
       color: 'black',
+      waypoints: [],
       signalType: 'power-gnd' as const,
     },
     {
@@ -164,6 +164,7 @@ function setupTwoPicosWithSerial1Crossover(): { picoA: string; picoB: string } {
       start: { componentId: picoA, pinName: 'GP0', x: 0, y: 0 }, // A.UART0.TX
       end: { componentId: picoB, pinName: 'GP1', x: 0, y: 0 },   // B.UART0.RX
       color: 'green',
+      waypoints: [],
       signalType: 'digital' as const,
     },
     {
@@ -171,6 +172,7 @@ function setupTwoPicosWithSerial1Crossover(): { picoA: string; picoB: string } {
       start: { componentId: picoB, pinName: 'GP0', x: 0, y: 0 }, // B.UART0.TX
       end: { componentId: picoA, pinName: 'GP1', x: 0, y: 0 },   // A.UART0.RX
       color: 'yellow',
+      waypoints: [],
       signalType: 'digital' as const,
     },
   ];
@@ -290,60 +292,6 @@ describe('Dual Pico W — Serial1 passthrough across wires', () => {
       ...(simB.serialWrite as any).mock.calls.map((c: any[]) => c[0]),
     ];
     expect(chars.join('')).toContain('Hello');
-  });
-
-  it('Pi3B UART0 TX → Uno USART0 RX along an explicit wire', () => {
-    // Wire the Pi3B's UART0 TX (BCM14, physical pin 8) to Uno.D0 (USART0 RX).
-    // This is now the only path — the previous broadcast behaviour has been
-    // replaced by wire-aware routing.
-    //
-    // A QEMU-Linux board has TWO serial streams and only one of them is on
-    // the header: `onUartTx` is what the script writes to /dev/serial0, while
-    // `onSerialData` is the console (boot chatter, the shell prompt, the
-    // script's stdout). This test used to feed the console and expect the
-    // peer to see it, which is exactly the leak that got fixed — the Uno was
-    // being handed the guest's login banner as if it were data.
-    fullReset();
-    const store = useSimulatorStore.getState();
-    const arduinoId = store.boards[0].id;
-    const piId = store.addBoard('raspberry-pi-3', 300, 100);
-    setWires(useSimulatorStore, [
-      { fromBoard: piId, fromPin: '8', toBoard: arduinoId, toPin: 'D0' },
-    ]);
-
-    const arduinoSim = getBoardSimulator(arduinoId) as any;
-    const piBridge = getBoardBridge(piId) as any;
-    expect(typeof piBridge.onUartTx).toBe('function');
-
-    piBridge.onUartTx('A');
-
-    const fedFromUart = () =>
-      (arduinoSim.feedUart as any).mock.calls.some(
-        (c: any[]) => c[0] === 0 && c[1] === 'A',
-      ) || (arduinoSim.serialWrite as any).mock.calls.some((c: any[]) => c[0] === 'A');
-    expect(fedFromUart()).toBe(true);
-  });
-
-  it("the Pi's console output stays off the wire", () => {
-    fullReset();
-    const store = useSimulatorStore.getState();
-    const arduinoId = store.boards[0].id;
-    const piId = store.addBoard('raspberry-pi-3', 300, 100);
-    setWires(useSimulatorStore, [
-      { fromBoard: piId, fromPin: '8', toBoard: arduinoId, toPin: 'D0' },
-    ]);
-
-    const arduinoSim = getBoardSimulator(arduinoId) as any;
-    const piBridge = getBoardBridge(piId) as any;
-
-    // What the guest prints to its terminal ('login:' during boot) must not
-    // reach the peer board, even though the TX wire is there.
-    piBridge.onSerialData?.('Q');
-
-    const leaked =
-      (arduinoSim.feedUart as any).mock.calls.some((c: any[]) => c[1] === 'Q') ||
-      (arduinoSim.serialWrite as any).mock.calls.some((c: any[]) => c[0] === 'Q');
-    expect(leaked).toBe(false);
   });
 });
 

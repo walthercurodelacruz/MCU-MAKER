@@ -19,6 +19,7 @@ import { requestElectricalResolve } from '../simulation/spice/electricalResolveH
 import { ledcSignalForChannel } from '../simulation/esp32-signals';
 import type { Wire, WireInProgress, WireEndpoint } from '../types/wire';
 import type { BoardKind, BoardInstance, LanguageMode, WifiStatus } from '../types/board';
+export type { BoardKind, BoardInstance };
 import {
   BOARD_KIND_FQBN,
   BOARD_SUPPORTS_ESPIDF,
@@ -54,6 +55,7 @@ import { computeWireSplit } from '../utils/wireSplit';
 import { generateUUID } from '../utils/uuid';
 import {
   routeAroundObstacles,
+  collectBoardRects,
   collectComponentObstacles,
   collectComponentRects,
   collectWireSegments,
@@ -78,8 +80,6 @@ import {
   setInterconnectRuntime,
 } from '../simulation/Interconnect';
 import {
-  SENSOR_CONTROLS,
-  getSensorControl,
   getSensorControlForComponent,
   projectSensorValues,
 } from '../simulation/sensorControlConfig';
@@ -2469,7 +2469,7 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
         return {
           boards: [...s.boards, newBoard],
           activeBoardId: nextActive,
-          simulator: simulatorMap.get(nextActive) ?? s.simulator,
+          simulator: (nextActive ? simulatorMap.get(nextActive) : undefined) ?? s.simulator,
         };
       });
       // Create the editor file group for this board. A board that ships its
@@ -3520,7 +3520,9 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
         }
       } else {
         const rpSim = getBoardSimulator(boardId);
-        rpSim?.start();
+        if (rpSim && 'start' in rpSim && typeof rpSim.start === 'function') {
+          rpSim.start();
+        }
         // Notify an attached PIO peripheral (the pro CYW43 WiFi co-processor)
         // that the simulation started, with the board's source files so it can
         // detect WiFi usage and open its network bridge. No-op in OSS.
@@ -3590,7 +3592,10 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
         // this the AVR keeps its program counter and the next Run picks
         // up wherever it left off — which is fine for Pause but wrong
         // for the physical Stop button users expect.
-        getBoardSimulator(boardId)?.reset();
+        const sim = getBoardSimulator(boardId);
+        if (sim && 'reset' in sim && typeof sim.reset === 'function') {
+          sim.reset();
+        }
       }
 
       set((s) => {
@@ -3618,7 +3623,9 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
       } else if (!isPiBoardKind(board.boardKind)) {
         const sim = getBoardSimulator(boardId);
         if (sim) {
-          sim.reset();
+          if ('reset' in sim && typeof sim.reset === 'function') {
+            sim.reset();
+          }
           // Hard reboot: CPU back to PC=0, every pin floats, every
           // output classification dropped, and listeners notified so
           // visual components (7-segment, NeoPixel, LCD) clear their
@@ -4058,7 +4065,9 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
             const isArduinoStart = !wire.start.componentId.includes('raspberry-pi');
             const targetEndpoint = isArduinoStart ? wire.start : wire.end;
             const pinNum = parseInt(targetEndpoint.pinName, 10);
-            if (!isNaN(pinNum)) sim.setPinState(pinNum, state);
+            if (!isNaN(pinNum) && 'setPinState' in sim && typeof sim.setPinState === 'function') {
+              sim.setPinState(pinNum, state);
+            }
           }
         };
         bridgeMap.set(boardId, bridge);
@@ -4419,7 +4428,11 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
             routedPreview = routeAroundObstacles(
               { x: wip.startEndpoint.x, y: wip.startEndpoint.y },
               { x, y },
-              collectComponentObstacles(state.components, [wip.startEndpoint.componentId]),
+              collectComponentObstacles(
+                state.components,
+                [wip.startEndpoint.componentId],
+                state.boards,
+              ),
               collectWireSegments(state.wires),
             );
           }
@@ -4467,10 +4480,11 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
         routed = routeAroundObstacles(
           { x: startEndpoint.x, y: startEndpoint.y },
           { x: endpoint.x, y: endpoint.y },
-          collectComponentObstacles(state.components, [
-            startEndpoint.componentId,
-            endpoint.componentId,
-          ]),
+          collectComponentObstacles(
+            state.components,
+            [startEndpoint.componentId, endpoint.componentId],
+            state.boards,
+          ),
           collectWireSegments(state.wires),
         );
       }
@@ -4656,29 +4670,48 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
       // tidy side-by-side bus instead of a shuffle of overlaps.
       if (updatedWires.some((w) => w.autoRouted && !w.bb)) {
         const rectsById = collectComponentRects(state.components);
+        const boardRects = collectBoardRects(state.boards);
+        // Route shortest Manhattan-span wires first against only fixed manual
+        // wires + already-routed autoRouted wires (never unrouted placeholders),
+        // producing clean nested parallel buses without artificial detours.
+        const committedWires = updatedWires.filter((w) => !w.autoRouted && !w.bb);
+        const autoIndices: number[] = [];
         for (let i = 0; i < updatedWires.length; i++) {
+          if (updatedWires[i].autoRouted && !updatedWires[i].bb) {
+            autoIndices.push(i);
+          }
+        }
+        autoIndices.sort((ia, ib) => {
+          const wa = updatedWires[ia];
+          const wb = updatedWires[ib];
+          const da = Math.abs(wa.end.x - wa.start.x) + Math.abs(wa.end.y - wa.start.y);
+          const db = Math.abs(wb.end.x - wb.start.x) + Math.abs(wb.end.y - wb.start.y);
+          return da !== db ? da - db : ia - ib;
+        });
+
+        for (const i of autoIndices) {
           const wire = updatedWires[i];
-          if (!wire.autoRouted || wire.bb) continue;
-          const rects = rectsById
-            .filter((r) => r.id !== wire.start.componentId && r.id !== wire.end.componentId)
+          const compRects = rectsById
+            .filter(
+              (r) =>
+                (r.id !== wire.start.componentId && r.id !== wire.end.componentId) ||
+                (r.rect.w >= 48 && r.rect.h >= 32),
+            )
             .map((r) => r.rect);
+          const rects = [...compRects, ...boardRects];
           const routed = routeAroundObstacles(
             { x: wire.start.x, y: wire.start.y },
             { x: wire.end.x, y: wire.end.y },
             rects,
-            collectWireSegments(updatedWires, wire.id),
+            collectWireSegments(committedWires, wire.id),
           );
           // routed === null means the PREVIEW elbow (longer-axis-first) is
-          // clear — so that exact elbow must be materialised. Storing []
-          // instead renders the implicit horizontal-first corner, a
-          // DIFFERENT elbow the router never checked: three agent wires
-          // shipped crossing a display that way while their checked route
-          // was clean.
+          // clear — so that exact elbow must be materialised.
           const elbow =
             routed === null
               ? previewElbow({ x: wire.start.x, y: wire.start.y }, wire.end.x, wire.end.y)
               : null;
-          updatedWires[i] = {
+          const nextWire = {
             ...wire,
             waypoints: normalizeWireWaypoints(
               { x: wire.start.x, y: wire.start.y },
@@ -4686,6 +4719,8 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
               { x: wire.end.x, y: wire.end.y },
             ),
           };
+          updatedWires[i] = nextWire;
+          committedWires.push(nextWire);
         }
       }
 

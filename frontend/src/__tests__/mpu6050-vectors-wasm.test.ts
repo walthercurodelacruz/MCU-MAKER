@@ -133,7 +133,7 @@ describe('mpu6050.wasm: the artifact', () => {
     const manifest = JSON.parse(readFileSync(models('manifest.json'), 'utf-8'));
     const sha = (p: string) =>
       createHash('sha256')
-        .update(readFileSync(models(p)))
+        .update(readFileSync(models(p), 'utf-8').replace(/\r\n/g, '\n'))
         .digest('hex');
     expect(manifest.mpu6050.sourceSha256).toBe(sha('mpu6050.c'));
     expect(manifest.mpu6050.includeSha256).toEqual({ 'i2c_host.h': sha('i2c_host.h') });

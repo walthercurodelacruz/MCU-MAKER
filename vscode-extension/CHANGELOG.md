@@ -1,55 +1,17 @@
 # Changelog
 
-All notable changes to the **MCU Maker Simulator** VS Code extension (companion to **MCU Maker v1.2.0**, developed by **Walther Curo De La Cruz**) are documented here.
+All notable changes to the **MCU Maker Simulator** VS Code extension (companion to **MCU Maker Suite**, developed by **Walther Curo De La Cruz**) are documented here.
+
+## 1.4.0 (MCU Maker v1.4.0 — 100% Free, Local & Offline Alignment)
+
+- Unified version to `1.4.0` alongside the MCU Maker Desktop & Web Suite.
+- Aligned license declaration in `package.json` (`AGPL-3.0-only`) with `LICENSE` (GNU AGPLv3) and updated repository URL to `https://github.com/walthercurodelacruz/MCU-MAKER.git`.
+- Removed legacy online subscription / license-key paywall gate (`QA-VSC-003`) so `Compile Sketch` and `Run Simulation` work **100% locally and offline** without any external account or network check.
 
 ## 0.2.0 (MCU Maker v1.2.0 Compatibility)
 
 - Aligned with the **9 canonical boards** (`arduino-uno`, `arduino-nano`, `arduino-mega`, `attiny85`, `raspberry-pi-pico`, `pi-pico-w`, `esp32`, `esp32-s3`, `esp32-c3`) and Rust backend `/health` / `/api/compile` contracts.
 
-### Breaking
-
-- A **Velxio Pro subscription is now required** to compile or run a
-  sketch from inside VS Code. A free **30-day trial** is included and
-  starts the first time you sign in. Anonymous compile/run is no longer
-  supported — the extension is gated against the license backend on
-  every command.
-
-### Added
-
-- `Velxio: Sign In` command — opens `https://velxio.dev/auth/vscode` in
-  your browser. After signing in (or creating an account), the page
-  hands a license token back to VS Code via the
-  `vscode://velxio.velxio-simulator/auth` URI scheme.
-- `Velxio: Paste License Key` command — alternative for headless setups
-  or shared machines. Keys live in `ExtensionContext.secrets` (OS
-  keychain), never in `settings.json`.
-- `Velxio: Sign Out` command — clears the stored key.
-- `Velxio: Show License Status` command — displays the current plan,
-  trial countdown, and renewal date.
-- Status bar item next to the board picker shows the current license
-  state: `Velxio: Sign in`, `Velxio: Trial Nd`, `Velxio: Pro`, or
-  `Velxio: Trial ended` (with the status bar warning/error background
-  colour applied automatically).
-- New setting `velxio.licenseApiBase` (default `https://velxio.dev`)
-  for staging/dev overrides. Leave at the default for production.
-
-### Internal
-
-- New `LicenseService` (`src/LicenseService.ts`) encapsulates secret
-  storage, the deep-link nonce flow, validation against
-  `/api/pro/license/validate`, and a 60-second in-memory cache so a
-  tight compile/run loop doesn't hammer the endpoint.
-- The extension is **online-only** by design — validation throws on
-  network failure rather than caching a permission grant locally.
-
-### Notes
-
-- Self-hosted Velxio backends do not expose `/api/pro/license/*`. The
-  VS Code extension is a velxio.dev product and validates exclusively
-  against `https://velxio.dev`. Override `velxio.licenseApiBase` only
-  if you are a Velxio developer testing against staging.
-
 ## 0.1.0
 
-Initial release. Compile + simulate Arduino / RP2040 / ESP32 sketches
-locally from inside VS Code, no auth required.
+- Initial release. Compile and simulate Arduino / RP2040 / ESP32 sketches locally from inside VS Code.

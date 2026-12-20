@@ -348,6 +348,9 @@ export class Esp32Bridge {
   onSerialLink: ((link: SerialLink | null) => void) | null = null;
 
   private socket: WebSocket | null = null;
+  get hasActiveSocket(): boolean {
+    return this.socket !== null;
+  }
   private _connected = false;
   private _pendingFirmware: string | null = null;
   private _pendingSensors: Array<Record<string, unknown>> = [];
@@ -377,7 +380,7 @@ export class Esp32Bridge {
    * explicitly remaps via `Serial.setPins()`.
    */
   private uart0TxPin(): number {
-    switch (this.boardKind) {
+    switch (this.boardKind as string) {
       case 'esp32-s3':
         return 43;
       case 'esp32-c6':

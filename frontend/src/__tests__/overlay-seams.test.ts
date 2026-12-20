@@ -122,14 +122,14 @@ describe('the gallery libraries gate', () => {
     await serverProvidesGalleryLibraries();
     expect(f).toHaveBeenCalledTimes(1);
     // The default API base is '/api'; /health is served at the root.
-    expect(String(f.mock.calls[0]![0])).toBe('/health');
+    expect(String((f.mock.calls as unknown[][])[0]![0])).toBe('/health');
   });
   it('strips /api from an absolute API base too', async () => {
     (window as { __MCU_MAKER_API_BASE__?: string }).__MCU_MAKER_API_BASE__ = 'https://x.example/api';
     try {
       const f = health({ libraries: { ok: true } });
       await serverProvidesGalleryLibraries();
-      expect(String(f.mock.calls[0]![0])).toBe('https://x.example/health');
+      expect(String((f.mock.calls as unknown[][])[0]![0])).toBe('https://x.example/health');
     } finally {
       delete (window as { __MCU_MAKER_API_BASE__?: string }).__MCU_MAKER_API_BASE__;
     }

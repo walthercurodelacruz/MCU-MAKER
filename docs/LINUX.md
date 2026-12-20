@@ -1,7 +1,7 @@
-# MCU Maker v1.3.0 en Linux Desktop (Ubuntu / Debian `.deb` y Fedora / RHEL / openSUSE `.rpm`)
+# MCU Maker v1.4.0 en Linux Desktop (Ubuntu / Debian `.deb` y Fedora / RHEL / openSUSE `.rpm`)
 
 <p align="left">
-  <img src="https://img.shields.io/badge/Version-1.3.0-10B981?style=flat-square&logo=semanticrelease&logoColor=white" alt="Version 1.3.0" />
+  <img src="https://img.shields.io/badge/Version-1.4.0-10B981?style=flat-square&logo=semanticrelease&logoColor=white" alt="Version 1.4.0" />
   <img src="https://img.shields.io/badge/Ubuntu-24.04%2B-E95420?style=flat-square&logo=ubuntu&logoColor=white" alt="Ubuntu" />
   <img src="https://img.shields.io/badge/Debian-12%2B-A81D33?style=flat-square&logo=debian&logoColor=white" alt="Debian" />
   <img src="https://img.shields.io/badge/Fedora-39%2B%20%7C%20RHEL%209%2B-51A2DA?style=flat-square&logo=fedora&logoColor=white" alt="Fedora / RHEL" />
@@ -14,7 +14,7 @@
 ### A. Ubuntu 24.04 LTS+ / Debian 12+ y derivados (`.deb`)
 
 ```bash
-sudo apt install ./dist-installer/mcu-maker_1.3.0_amd64.deb
+sudo apt install ./dist-installer/mcu-maker_1.4.0_amd64.deb
 ```
 
 Para desinstalar:
@@ -27,10 +27,10 @@ sudo apt remove mcu-maker
 
 ```bash
 # En Fedora / RHEL / Rocky / AlmaLinux:
-sudo dnf install ./dist-installer/mcu-maker-1.3.0-1.x86_64.rpm
+sudo dnf install ./dist-installer/mcu-maker-1.4.0-1.x86_64.rpm
 
 # En openSUSE:
-sudo zypper install ./dist-installer/mcu-maker-1.3.0-1.x86_64.rpm
+sudo zypper install ./dist-installer/mcu-maker-1.4.0-1.x86_64.rpm
 ```
 
 Para desinstalar:
@@ -42,8 +42,8 @@ sudo dnf remove mcu-maker
 ### C. Paquete Portable Universal (`.AppImage`)
 
 ```bash
-chmod +x ./dist-installer/MCU-Maker-1.3.0-x86_64.AppImage
-./dist-installer/MCU-Maker-1.3.0-x86_64.AppImage
+chmod +x ./dist-installer/MCU-Maker-1.4.0-x86_64.AppImage
+./dist-installer/MCU-Maker-1.4.0-x86_64.AppImage
 ```
 
 > [!NOTE]
@@ -68,9 +68,9 @@ chmod +x ./dist-installer/MCU-Maker-1.3.0-x86_64.AppImage
 ./scripts/qa-local.sh --install --include-ignored
 
 # 4. Construir los paquetes de distribución para Linux
-./build-installer.sh      # Genera dist-installer/mcu-maker_1.3.0_amd64.deb
-./build-rpm.sh            # Genera dist-installer/mcu-maker-1.3.0-1.x86_64.rpm
-./build-appimage.sh       # Genera dist-installer/MCU-Maker-1.3.0-x86_64.AppImage
+./build-installer.sh      # Genera dist-installer/mcu-maker_1.4.0_amd64.deb
+./build-rpm.sh            # Genera dist-installer/mcu-maker-1.4.0-1.x86_64.rpm
+./build-appimage.sh       # Genera dist-installer/MCU-Maker-1.4.0-x86_64.AppImage
 ```
 
 > [!NOTE]
@@ -93,6 +93,10 @@ chmod +x ./dist-installer/MCU-Maker-1.3.0-x86_64.AppImage
 | **Integración nativa Arduino IDE 2.x — `mcu-maker-ide-bridge`** *(nuevo v1.3.0)* | ![PASS](https://img.shields.io/badge/Status-PASS-10B981?style=flat-square) | 100% Rust, **0 drivers de kernel**; arquitectura oficial *Pluggable Discovery / Pluggable Monitor* de Arduino CLI: al activar el Modo Puente, la placa aparece en *Herramientas → Puerto* como `mcumaker://<placa>`; *Subir* carga el firmware en el simulador y el Monitor Serie / Serial Plotter funciona en ambos sentidos. Registra la integración sin permisos de administrador (`platform.local.txt`) |
 | **Warmup de placas** *(nuevo v1.3.0)* | ![PASS](https://img.shields.io/badge/Status-PASS-10B981?style=flat-square) | Precalentamiento de las 9 placas canónicas en segundo plano para compilaciones de primer uso instantáneas |
 | **Cores 100% offline empaquetados** *(nuevo v1.3.0)* | ![PASS](https://img.shields.io/badge/Status-PASS-10B981?style=flat-square) | 4 cores aprovisionados por `scripts/prepare-offline-cores.sh`, podados (~2.77 GB tras eliminar GDB/OpenOCD/ESP32-S2/btstack no-RP2040) y verificados con compilación real offline de las 9 placas canónicas |
+| **Warmup real `core.a` + botón Forzar Optimización** *(nuevo v1.4.0)* | ![PASS](https://img.shields.io/badge/Status-PASS-10B981?style=flat-square) | Verifica `core.a` + `build.options.json` en disco, sincroniza `additionalFiles`/`sketchLocation` para evitar recompilar el core, precarga librerías estándar (`Wire`, `SPI`, `WiFi`, `WebServer`) y `DEFAULT_EDITOR_SKETCH` en caché SHA-256 |
+| **Seguridad loopback / CORS y optimización post-warmup x5** *(nuevo v1.4.0)* | ![PASS](https://img.shields.io/badge/Status-PASS-10B981?style=flat-square) | Middleware Axum que restringe endpoints administrativos (`/api/flash/*`, `/api/serial-bridge/*`, `/api/warmup/*`, `/api/cache/clear`, etc.) a loopback y bloquea orígenes cruzados no confiables, manteniendo abierto `/iot/` en LAN |
+| **Formato oficial `.mcum` + asociación MIME Linux** *(nuevo v1.4.0)* | ![PASS](https://img.shields.io/badge/Status-PASS-10B981?style=flat-square) | Registra `application/x-mcu-maker+json` (`*.mcum`) en `/usr/share/mime/packages/mcu-maker.xml` y en `mcu-maker.desktop` con actualización automática vía `update-mime-database` y `update-desktop-database` en `.deb` y `.rpm` |
+| **Español por defecto, menú Ayuda y auto-ruteo de cables** *(nuevo v1.4.0)* | ![PASS](https://img.shields.io/badge/Status-PASS-10B981?style=flat-square) | Idioma `es` en ruta raíz sin prefijo, menú Ayuda renovado y ruteo automático ortogonal de cables |
 
 ---
 

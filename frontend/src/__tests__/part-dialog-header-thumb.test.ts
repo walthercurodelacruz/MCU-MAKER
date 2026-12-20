@@ -57,9 +57,9 @@ describe('catalogue thumbnails are art or nothing', () => {
     expect(cropped).toEqual([]);
   });
 
-  it('the NTC has no thumbnail; the BMP280 keeps its drawn one', () => {
-    expect(meta('ntc-temperature-sensor').thumbnail).toBe('');
-    expect(meta('bmp280').thumbnail.trim().startsWith('<svg')).toBe(true);
+  it('the NTC and BMP280 both have drawn SVG thumbnails', () => {
+    expect(scalableSvgThumbnail(meta('ntc-temperature-sensor').thumbnail)).not.toBeNull();
+    expect(scalableSvgThumbnail(meta('bmp280').thumbnail)).not.toBeNull();
   });
 });
 
@@ -150,14 +150,14 @@ describe('scalableSvgThumbnail', () => {
 });
 
 describe('the dialog header', () => {
-  it('NTC: no text in the header thumbnail', () => {
+  it('NTC: renders its SVG thumbnail image in the header', () => {
     open(meta('ntc-temperature-sensor'));
     expect(header().querySelector('.pid-thumb text')).toBeNull();
     expect(header().querySelector('.pid-thumb')!.textContent).not.toContain('ERATUR');
-    expect(header().querySelector('.pid-thumb--live')).not.toBeNull();
+    expect(header().querySelector('.pid-thumb img')).not.toBeNull();
   });
 
-  it('BMP280: its drawn art, whole: the 64px drawing scales into the 40px box', () => {
+  it('BMP280: its drawn art has a viewBox and scales into the 40px box', () => {
     open(meta('bmp280'));
     const img = header().querySelector<HTMLImageElement>('.pid-thumb img')!;
     expect(img).not.toBeNull();
@@ -165,12 +165,12 @@ describe('the dialog header', () => {
     expect(header().querySelector('.pid-thumb svg')).toBeNull();
     const src = img.getAttribute('src')!;
     expect(src.startsWith('data:image/svg+xml')).toBe(true);
-    expect(decodeURIComponent(src.slice(src.indexOf(',') + 1))).toContain('viewBox="0 0 64 64"');
+    expect(decodeURIComponent(src.slice(src.indexOf(',') + 1))).toContain('viewBox="0 0 28.35 35.43"');
     expect(header().querySelector('.pid-thumb--live')).toBeNull();
   });
 
   it('a part with no art gets its live element, scaled to fit the 40px box and centred', async () => {
-    open({ ...meta('ntc-temperature-sensor'), id: 'thumb-test', tagName: TAG } as ComponentMetadata);
+    open({ ...meta('ntc-temperature-sensor'), id: 'thumb-test', tagName: TAG, thumbnail: '' } as ComponentMetadata);
     await act(async () => {
       await new Promise((r) => setTimeout(r, 30));
     });

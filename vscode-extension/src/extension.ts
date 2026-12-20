@@ -12,12 +12,6 @@ import { BackendManager } from './BackendManager';
 import { ProjectConfig } from './ProjectConfig';
 import { SerialTerminal } from './SerialTerminal';
 import { FileWatcher } from './FileWatcher';
-import {
-  EntitlementError,
-  LicenseService,
-  OfflineError,
-  type ValidationResult,
-} from './LicenseService';
 import { BOARD_LABELS, type BoardKind } from './types';
 
 let backend: BackendManager;
@@ -25,36 +19,18 @@ let serialTerminal: SerialTerminal;
 let fileWatcher: FileWatcher;
 let outputChannel: vscode.OutputChannel;
 let statusBarItem: vscode.StatusBarItem;
-let licenseStatusBarItem: vscode.StatusBarItem;
-let licenseService: LicenseService;
 
 export function activate(context: vscode.ExtensionContext) {
   outputChannel = vscode.window.createOutputChannel('MCU Maker');
   backend = new BackendManager(outputChannel);
   serialTerminal = new SerialTerminal();
   fileWatcher = new FileWatcher();
-  licenseService = new LicenseService(context);
 
   // Status bar item showing current board
   statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
   statusBarItem.command = 'mcu_maker.selectBoard';
-  statusBarItem.tooltip = 'Click to change board';
+  statusBarItem.tooltip = 'Click to change board (MCU Maker Local Offline)';
   updateStatusBar('arduino-uno');
-
-  // Status bar item showing license / subscription state
-  licenseStatusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 49);
-  licenseStatusBarItem.command = 'mcu_maker.showLicenseStatus';
-  renderLicenseStatusBar(null);
-  licenseStatusBarItem.show();
-  // Refresh asynchronously so the bar isn't blank for the first few seconds.
-  void refreshLicenseStatusBar();
-
-  // URI handler for the OAuth deep-link round-trip.
-  context.subscriptions.push(
-    vscode.window.registerUriHandler({
-      handleUri: (uri) => handleAuthUri(uri),
-    }),
-  );
 
   // ── Commands ──────────────────────────────────────────────────────────────
 
@@ -70,11 +46,6 @@ export function activate(context: vscode.ExtensionContext) {
     }),
 
     vscode.commands.registerCommand('mcu_maker.run', async () => {
-      // Gate up-front so we don't open the panel just to immediately
-      // bounce the user to a "please sign in" modal.
-      const gate = await ensureLicensed();
-      if (!gate) return;
-
       const panel = SimulatorPanel.createOrShow(context.extensionUri);
       setupPanelListeners(panel, context);
 
@@ -92,108 +63,6 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('mcu_maker.stop', () => {
       const panel = SimulatorPanel.createOrShow(context.extensionUri);
       panel.stop();
-    }),
-
-    vscode.commands.registerCommand('mcu_maker.signIn', async () => {
-      try {
-        const { signInUrl } = await licenseService.beginSignIn();
-        const opened = await vscode.env.openExternal(vscode.Uri.parse(signInUrl));
-        if (!opened) {
-          vscode.window.showWarningMessage(
-            'Could not open the sign-in page in your browser. Copy the URL from the output panel.',
-          );
-          outputChannel.appendLine(`[license] sign-in URL: ${signInUrl}`);
-        } else {
-          outputChannel.appendLine('[license] sign-in flow started — complete in browser');
-        }
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        vscode.window.showErrorMessage(`Sign-in failed: ${msg}`);
-      }
-    }),
-
-    vscode.commands.registerCommand('mcu_maker.pasteLicenseKey', async () => {
-      const value = await vscode.window.showInputBox({
-        prompt: 'Paste your MCU Maker license key',
-        placeHolder: 'vlx_pro_… or vlx_trial_…',
-        password: true,
-        ignoreFocusOut: true,
-        validateInput: (v) => {
-          const trimmed = v.trim();
-          if (!trimmed) return 'License key cannot be empty.';
-          if (!/^vlx_[a-z_]+_[0-9a-f]+$/.test(trimmed)) {
-            return 'That doesn\'t look like a MCU Maker key (expected format: vlx_<plan>_<hex>).';
-          }
-          return null;
-        },
-      });
-      if (!value) return;
-      await licenseService.setKey(value);
-      try {
-        const result = await licenseService.validate({ skipCache: true });
-        if (result.valid && result.entitlements?.vscode_ext) {
-          vscode.window.showInformationMessage(
-            `MCU Maker key accepted. Plan: ${result.plan ?? 'unknown'}.`,
-          );
-        } else {
-          vscode.window.showWarningMessage(licenseService.reasonToMessage(result));
-        }
-      } catch (err) {
-        if (err instanceof OfflineError) {
-          vscode.window.showWarningMessage(err.message);
-        } else {
-          vscode.window.showErrorMessage(
-            `Validation failed: ${err instanceof Error ? err.message : String(err)}`,
-          );
-        }
-      }
-      await refreshLicenseStatusBar();
-    }),
-
-    vscode.commands.registerCommand('mcu_maker.signOut', async () => {
-      const choice = await vscode.window.showWarningMessage(
-        'Sign out of MCU Maker? You will need to sign in again to compile or run sketches.',
-        { modal: true },
-        'Sign out',
-      );
-      if (choice !== 'Sign out') return;
-      await licenseService.clearKey();
-      await refreshLicenseStatusBar();
-      vscode.window.showInformationMessage('Signed out of MCU Maker.');
-    }),
-
-    vscode.commands.registerCommand('mcu_maker.showLicenseStatus', async () => {
-      const key = await licenseService.getKey();
-      if (!key) {
-        const action = await vscode.window.showInformationMessage(
-          'You are not signed in to MCU Maker. Compile and Run are disabled.',
-          'Sign In',
-          'Paste License Key',
-          'View Pricing',
-        );
-        if (action === 'Sign In') vscode.commands.executeCommand('mcu_maker.signIn');
-        if (action === 'Paste License Key') vscode.commands.executeCommand('mcu_maker.pasteLicenseKey');
-        if (action === 'View Pricing') {
-          vscode.env.openExternal(vscode.Uri.parse('https://mcumaker.dev/pricing'));
-        }
-        return;
-      }
-      try {
-        const result = await licenseService.validate({ skipCache: true });
-        await refreshLicenseStatusBar(result);
-        const summary = renderStatusSummary(result);
-        const buttons: string[] = [];
-        if (!result.valid) buttons.push('Open Billing');
-        buttons.push('Sign Out');
-        const action = await vscode.window.showInformationMessage(summary, ...buttons);
-        if (action === 'Open Billing') {
-          vscode.env.openExternal(vscode.Uri.parse('https://mcumaker.dev/billing'));
-        }
-        if (action === 'Sign Out') vscode.commands.executeCommand('mcu_maker.signOut');
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        vscode.window.showErrorMessage(`License check failed: ${msg}`);
-      }
     }),
 
     vscode.commands.registerCommand('mcu_maker.selectBoard', async () => {
@@ -252,7 +121,6 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     outputChannel,
     statusBarItem,
-    licenseStatusBarItem,
     serialTerminal,
     fileWatcher,
     { dispose: () => { backend.stop(); } },
@@ -328,9 +196,6 @@ function needsBackend(board: BoardKind): boolean {
 }
 
 async function compileAndLoad(context: vscode.ExtensionContext): Promise<void> {
-  const gate = await ensureLicensed();
-  if (!gate) return;
-
   const workspaceRoot = getWorkspaceRoot();
   if (!workspaceRoot) {
     vscode.window.showErrorMessage('No workspace folder open');
@@ -432,166 +297,4 @@ function getBoardFqbn(board: BoardKind): string {
     'attiny85': 'ATTinyCore:avr:attinyx5:chip=85,clock=16pll',
   };
   return fqbnMap[board] ?? 'arduino:avr:uno';
-}
-
-// ── License gate ────────────────────────────────────────────────────────────
-
-/**
- * Validates the stored key (or prompts the user to sign in) before any
- * compile/run. Returns true if the caller should proceed; false if it
- * should bail (the user was shown an actionable message either way).
- */
-async function ensureLicensed(): Promise<boolean> {
-  const key = await licenseService.getKey();
-  if (!key) {
-    const action = await vscode.window.showWarningMessage(
-      'MCU Maker Pro subscription required. 30-day free trial available.',
-      'Sign In',
-      'Paste License Key',
-      'View Pricing',
-    );
-    if (action === 'Sign In') vscode.commands.executeCommand('mcu_maker.signIn');
-    if (action === 'Paste License Key') vscode.commands.executeCommand('mcu_maker.pasteLicenseKey');
-    if (action === 'View Pricing') {
-      vscode.env.openExternal(vscode.Uri.parse('https://mcumaker.dev/pricing'));
-    }
-    return false;
-  }
-  try {
-    const result = await licenseService.requireValid();
-    await refreshLicenseStatusBar(result);
-    return true;
-  } catch (err) {
-    if (err instanceof OfflineError) {
-      vscode.window.showErrorMessage(err.message);
-      return false;
-    }
-    if (err instanceof EntitlementError) {
-      const reason = err.result.reason_code;
-      const buttons =
-        reason === 'trial_expired' || reason === 'expired'
-          ? ['Open Billing', 'Sign In with Different Account']
-          : ['Sign In', 'Paste License Key', 'View Pricing'];
-      const action = await vscode.window.showErrorMessage(err.message, ...buttons);
-      if (action === 'Open Billing') {
-        vscode.env.openExternal(vscode.Uri.parse('https://mcumaker.dev/billing'));
-      }
-      if (action === 'Sign In' || action === 'Sign In with Different Account') {
-        vscode.commands.executeCommand('mcu_maker.signIn');
-      }
-      if (action === 'Paste License Key') {
-        vscode.commands.executeCommand('mcu_maker.pasteLicenseKey');
-      }
-      if (action === 'View Pricing') {
-        vscode.env.openExternal(vscode.Uri.parse('https://mcumaker.dev/pricing'));
-      }
-      await refreshLicenseStatusBar(err.result);
-      return false;
-    }
-    vscode.window.showErrorMessage(
-      `MCU Maker license check failed: ${err instanceof Error ? err.message : String(err)}`,
-    );
-    return false;
-  }
-}
-
-async function handleAuthUri(uri: vscode.Uri): Promise<void> {
-  if (uri.path !== '/auth') {
-    outputChannel.appendLine(`[license] unrecognised URI path: ${uri.path}`);
-    return;
-  }
-  const query = new URLSearchParams(uri.query);
-  const token = query.get('token');
-  const state = query.get('state');
-  try {
-    const result = await licenseService.completeSignIn(token, state);
-    if (result.valid && result.entitlements?.vscode_ext) {
-      vscode.window.showInformationMessage(
-        `Signed in to MCU Maker. Plan: ${result.plan ?? 'unknown'}.`,
-      );
-    } else {
-      vscode.window.showWarningMessage(licenseService.reasonToMessage(result));
-    }
-  } catch (err) {
-    vscode.window.showErrorMessage(
-      `Sign-in failed: ${err instanceof Error ? err.message : String(err)}`,
-    );
-  }
-  await refreshLicenseStatusBar();
-}
-
-function renderLicenseStatusBar(result: ValidationResult | null): void {
-  if (!result) {
-    licenseStatusBarItem.text = '$(circle-slash) MCU Maker: Sign in';
-    licenseStatusBarItem.tooltip = 'Click to sign in or paste a license key';
-    licenseStatusBarItem.backgroundColor = new vscode.ThemeColor(
-      'statusBarItem.warningBackground',
-    );
-    return;
-  }
-  if (!result.valid) {
-    licenseStatusBarItem.text =
-      result.reason_code === 'trial_expired'
-        ? '$(error) MCU Maker: Trial ended'
-        : '$(error) MCU Maker: Inactive';
-    licenseStatusBarItem.tooltip = licenseService.reasonToMessage(result);
-    licenseStatusBarItem.backgroundColor = new vscode.ThemeColor(
-      'statusBarItem.errorBackground',
-    );
-    return;
-  }
-  if (result.plan === 'trial' && result.trial_ends_at) {
-    const daysLeft = Math.max(
-      0,
-      Math.floor((new Date(result.trial_ends_at).getTime() - Date.now()) / 86_400_000),
-    );
-    licenseStatusBarItem.text = `$(clock) MCU Maker: Trial ${daysLeft}d`;
-    licenseStatusBarItem.tooltip = `Trial ends ${new Date(result.trial_ends_at).toLocaleString()}`;
-    licenseStatusBarItem.backgroundColor = undefined;
-    return;
-  }
-  if (result.plan === 'pro_max') {
-    licenseStatusBarItem.text = '$(verified) MCU Maker: Pro Max';
-  } else if (result.plan === 'pro') {
-    licenseStatusBarItem.text = '$(verified) MCU Maker: Pro';
-  } else {
-    licenseStatusBarItem.text = `$(verified) MCU Maker: ${result.plan ?? 'active'}`;
-  }
-  licenseStatusBarItem.tooltip = 'License active. Click for details.';
-  licenseStatusBarItem.backgroundColor = undefined;
-}
-
-async function refreshLicenseStatusBar(known?: ValidationResult): Promise<void> {
-  if (known) {
-    renderLicenseStatusBar(known);
-    return;
-  }
-  const key = await licenseService.getKey();
-  if (!key) {
-    renderLicenseStatusBar(null);
-    return;
-  }
-  try {
-    const result = await licenseService.validate();
-    renderLicenseStatusBar(result);
-  } catch {
-    // Network down — leave the previous render in place. The next
-    // compile attempt will surface the OfflineError to the user.
-  }
-}
-
-function renderStatusSummary(result: ValidationResult): string {
-  const lines: string[] = [];
-  lines.push(`Status: ${result.valid ? 'active' : 'inactive'}`);
-  if (result.plan) lines.push(`Plan: ${result.plan}`);
-  if (result.trial_ends_at) {
-    lines.push(`Trial ends: ${new Date(result.trial_ends_at).toLocaleString()}`);
-  }
-  if (result.subscription_period_end) {
-    lines.push(
-      `Renews / expires: ${new Date(result.subscription_period_end).toLocaleString()}`,
-    );
-  }
-  if (!result.valid) lines.push(licenseService.reasonToMessage(result));
-  return lines.join(' · ');
 }

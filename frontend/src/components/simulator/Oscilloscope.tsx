@@ -54,7 +54,7 @@ const TIME_DIV_OPTIONS: { label: string; ms: number }[] = [
  * list never heard of goes through.
  */
 function fallbackPinsForBoardKind(boardKind: BoardKind): { pin: number; label: string }[] {
-  switch (boardKind) {
+  switch (boardKind as string) {
     case 'arduino-mega':
       return [
         ...Array.from({ length: 54 }, (_, i) => ({ pin: i, label: `D${i}` })),
@@ -446,7 +446,7 @@ interface ChannelPickerProps {
   activeChannels: OscChannel[];
   onClose: () => void;
   anchorRect: DOMRect;
-  dropdownRef: React.RefObject<HTMLDivElement>;
+  dropdownRef: React.RefObject<HTMLDivElement | null>;
 }
 
 const ChannelPicker: React.FC<ChannelPickerProps> = ({

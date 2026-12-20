@@ -100,7 +100,7 @@ const BOARD_ITEMS: { kind: BoardKind; name: string; desc: string; img: string }[
 ];
 
 function getComponentFallbackIcon(item: TinkercadDrawerItem): string {
-  const cat = item.metadata?.category || (item.type === 'board' ? 'boards' : 'component');
+  const cat: string = item.metadata?.category || (item.type === 'board' ? 'boards' : 'component');
   const name = item.name || item.id;
   const initials = name.slice(0, 3).toUpperCase();
 
@@ -202,12 +202,13 @@ export const TinkercadComponentDrawer: React.FC<TinkercadComponentDrawerProps> =
     } else if (category === 'boards') {
       list = list.filter((i) => i.type === 'board' || i.metadata?.category === 'boards');
     } else if (category === 'sensors') {
-      list = list.filter(
-        (i) =>
+      list = list.filter((i) => {
+        const metaCat = i.metadata?.category as string | undefined;
+        return (
           i.type === 'component' &&
-          (i.metadata?.category === 'sensors' ||
-            i.metadata?.category === 'sensor' ||
-            i.metadata?.category === 'input' ||
+          (metaCat === 'sensors' ||
+            metaCat === 'sensor' ||
+            metaCat === 'input' ||
             i.metadata?.tags?.some((t) =>
               [
                 'sensor',
@@ -229,17 +230,19 @@ export const TinkercadComponentDrawer: React.FC<TinkercadComponentDrawerProps> =
                 'humidity',
                 'light',
               ].includes(t),
-            )),
-      );
+            ))
+        );
+      });
     } else if (category === 'actuators') {
-      list = list.filter(
-        (i) =>
+      list = list.filter((i) => {
+        const metaCat = i.metadata?.category as string | undefined;
+        return (
           i.type === 'component' &&
-          (i.metadata?.category === 'output' ||
-            i.metadata?.category === 'outputs' ||
-            i.metadata?.category === 'displays' ||
-            i.metadata?.category === 'motors' ||
-            i.metadata?.category === 'electromech' ||
+          (metaCat === 'output' ||
+            metaCat === 'outputs' ||
+            metaCat === 'displays' ||
+            metaCat === 'motors' ||
+            metaCat === 'electromech' ||
             i.metadata?.tags?.some((t) =>
               [
                 'output',
@@ -260,16 +263,18 @@ export const TinkercadComponentDrawer: React.FC<TinkercadComponentDrawerProps> =
                 '7segment',
                 'neopixel',
               ].includes(t),
-            )),
-      );
+            ))
+        );
+      });
     } else if (category === 'passives') {
-      list = list.filter(
-        (i) =>
+      list = list.filter((i) => {
+        const metaCat = i.metadata?.category as string | undefined;
+        return (
           i.type === 'component' &&
-          (i.metadata?.category === 'passive' ||
-            i.metadata?.category === 'passives' ||
-            i.metadata?.category === 'analog' ||
-            i.metadata?.category === 'semiconductors' ||
+          (metaCat === 'passive' ||
+            metaCat === 'passives' ||
+            metaCat === 'analog' ||
+            metaCat === 'semiconductors' ||
             i.metadata?.tags?.some((t) =>
               [
                 'resistor',
@@ -290,15 +295,17 @@ export const TinkercadComponentDrawer: React.FC<TinkercadComponentDrawerProps> =
                 'meter',
                 'breadboard',
               ].includes(t),
-            )),
-      );
+            ))
+        );
+      });
     } else if (category === 'logic') {
-      list = list.filter(
-        (i) =>
+      list = list.filter((i) => {
+        const metaCat = i.metadata?.category as string | undefined;
+        return (
           i.type === 'component' &&
-          (i.metadata?.category === 'logic' ||
-            i.metadata?.category === 'logic-gates' ||
-            i.metadata?.category === 'integrated-circuits' ||
+          (metaCat === 'logic' ||
+            metaCat === 'logic-gates' ||
+            metaCat === 'integrated-circuits' ||
             i.metadata?.id === 'custom-chip' ||
             i.metadata?.tags?.some((t) =>
               [
@@ -313,8 +320,9 @@ export const TinkercadComponentDrawer: React.FC<TinkercadComponentDrawerProps> =
                 'custom-chip',
                 'wasm',
               ].includes(t),
-            )),
-      );
+            ))
+        );
+      });
     }
 
     // Search query filtering

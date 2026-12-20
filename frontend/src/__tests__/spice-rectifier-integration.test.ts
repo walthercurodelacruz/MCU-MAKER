@@ -65,7 +65,7 @@ function rectifierSnapshot() {
 
 describe('half-wave rectifier — end-to-end pipeline', () => {
   it('storeAdapter picks .tran and the netlist contains SIN + .tran cards', () => {
-    const input = buildInputFromStore(rectifierSnapshot());
+    const input = buildInputFromStore(rectifierSnapshot() as unknown as Parameters<typeof buildInputFromStore>[0]);
     expect(input.analysis.kind).toBe('tran');
 
     const { netlist } = buildNetlist(input);
@@ -74,7 +74,7 @@ describe('half-wave rectifier — end-to-end pipeline', () => {
   });
 
   it('CircuitScheduler returns a v(A0-net) waveform with positive peaks and clipped trough', async () => {
-    const input = buildInputFromStore(rectifierSnapshot());
+    const input = buildInputFromStore(rectifierSnapshot() as unknown as Parameters<typeof buildInputFromStore>[0]);
     const result = await solveInput(input);
 
     expect(result.converged).toBe(true);
@@ -125,18 +125,24 @@ describe('half-wave rectifier — end-to-end pipeline', () => {
       wires: [
         {
           id: 'w1',
-          start: { componentId: 'arduino-uno', pinName: '13' },
-          end: { componentId: 'r1', pinName: '1' },
+          start: { componentId: 'arduino-uno', pinName: '13', x: 0, y: 0 },
+          end: { componentId: 'r1', pinName: '1', x: 0, y: 0 },
+          color: '#000',
+          waypoints: [],
         },
         {
           id: 'w2',
-          start: { componentId: 'r1', pinName: '2' },
-          end: { componentId: 'led', pinName: 'A' },
+          start: { componentId: 'r1', pinName: '2', x: 0, y: 0 },
+          end: { componentId: 'led', pinName: 'A', x: 0, y: 0 },
+          color: '#000',
+          waypoints: [],
         },
         {
           id: 'w3',
-          start: { componentId: 'led', pinName: 'C' },
-          end: { componentId: 'arduino-uno', pinName: 'GND' },
+          start: { componentId: 'led', pinName: 'C', x: 0, y: 0 },
+          end: { componentId: 'arduino-uno', pinName: 'GND', x: 0, y: 0 },
+          color: '#000',
+          waypoints: [],
         },
       ],
       boards: [

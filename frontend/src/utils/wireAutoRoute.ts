@@ -25,6 +25,7 @@
  */
 
 import { expandOrthogonalPoints, previewElbow, simplifyOrthogonalPath } from './wireUtils';
+import { boardBox, normalizeRotation } from './boardGeometry';
 
 export interface ObstacleRect {
   x: number;
@@ -51,28 +52,26 @@ export const ROUTE_MARGIN = 8;
 const BEND_PENALTY = 40;
 
 /** Lane spacing beside existing wires — also the distance under which a
- * parallel run counts as "riding on" a wire. Slightly wider than the
- * rendered stroke + outline (~6px) so side-by-side wires stay legible. */
-export const WIRE_SEPARATION = 8;
+ * parallel run counts as "riding on" a wire. Wider than the rendered
+ * stroke + casing outline (~7px) so parallel buses stay clearly separated. */
+export const WIRE_SEPARATION = 10;
 
-/** Cost per px of running parallel on top of / hugging an existing wire.
- * Calibrated against BEND_PENALTY: dodging sideways costs 2 bends (~80)
- * plus ~2*SEPARATION of extra length, so any overlap longer than ~50px
- * prefers the detour. */
-const OVERLAP_PENALTY_PER_PX = 2;
+/** Radius around a wire's own start/end pin within which another wire
+ * terminating on that SAME pin is exempt (two wires sharing GND/5V must
+ * meet at the pin pad itself, then immediately fan out into separate lanes). */
+const PIN_EXEMPT_RADIUS = 12;
 
 /** Fixed cost for crossing an existing wire perpendicularly. Small on
  * purpose: crossings are often unavoidable and are visually fine. */
-const CROSS_PENALTY = 12;
+const CROSS_PENALTY = 14;
 
 /** Only wires within this margin of the route's bounding box participate,
- * both as costs and as corridor coordinates — keeps the grid tiny on
+ * both as costs and as corridor coordinates — keeps the grid compact on
  * wire-dense canvases. */
-const WIRE_WINDOW_MARGIN = 120;
+const WIRE_WINDOW_MARGIN = 160;
 
-/** Hard cap on grid size, beyond which routing silently degrades to the
- * direct elbow. Far above any realistic canvas. */
-const MAX_COORDS_PER_AXIS = 256;
+/** Hard cap on grid size, beyond which secondary wire lanes are compacted. */
+const MAX_COORDS_PER_AXIS = 320;
 
 function inflate(r: ObstacleRect, m: number): ObstacleRect {
   return { x: r.x - m, y: r.y - m, w: r.w + 2 * m, h: r.h + 2 * m };
@@ -213,13 +212,18 @@ function wireCostOfEdge(a: Point, b: Point, segs: WireSegment[]): number {
   for (const s of segs) {
     const sHorizontal = s.a.y === s.b.y;
     if (horizontal === sHorizontal) {
-      // Parallel: charge when running inside the separation corridor.
+      // Parallel: strongly penalize running inside the separation corridor,
+      // especially exact collinear stacking (gap < 3px) which hides lower wires.
       const gap = horizontal ? Math.abs(a.y - s.a.y) : Math.abs(a.x - s.a.x);
       if (gap < WIRE_SEPARATION) {
         const len = horizontal
           ? overlap1d(a.x, b.x, s.a.x, s.b.x)
           : overlap1d(a.y, b.y, s.a.y, s.b.y);
-        cost += OVERLAP_PENALTY_PER_PX * len;
+        if (len > 1) {
+          const base = gap < 3 ? 90 : 55;
+          const rate = gap < 3 ? 12 : 6;
+          cost += base + rate * len;
+        }
       }
     } else {
       // Perpendicular: charge each strict crossing.
@@ -234,6 +238,57 @@ function wireCostOfEdge(a: Point, b: Point, segs: WireSegment[]): number {
     }
   }
   return cost;
+}
+
+/**
+ * Trim only the short pin-pad stub (`radius` px) off a segment that
+ * terminates directly on `pin`, preserving the rest of the segment so
+ * multiple wires sharing GND/5V/bus pins separate into parallel lanes
+ * instead of riding collinearly for hundreds of pixels.
+ */
+function trimEndpointStub(s: WireSegment, pin: Point, radius: number): WireSegment | null {
+  const nearPt = (p: Point, q: Point) => Math.abs(p.x - q.x) < 2 && Math.abs(p.y - q.y) < 2;
+  const touchesA = nearPt(s.a, pin);
+  const touchesB = nearPt(s.b, pin);
+  if (!touchesA && !touchesB) return s;
+
+  if (s.a.y === s.b.y) {
+    let x0 = Math.min(s.a.x, s.b.x);
+    let x1 = Math.max(s.a.x, s.b.x);
+    if (Math.abs(x0 - pin.x) < 2) x0 = Math.min(x1, pin.x + radius);
+    if (Math.abs(x1 - pin.x) < 2) x1 = Math.max(x0, pin.x - radius);
+    if (x1 - x0 <= 2) return null;
+    return { a: { x: x0, y: s.a.y }, b: { x: x1, y: s.a.y } };
+  }
+  if (s.a.x === s.b.x) {
+    let y0 = Math.min(s.a.y, s.b.y);
+    let y1 = Math.max(s.a.y, s.b.y);
+    if (Math.abs(y0 - pin.y) < 2) y0 = Math.min(y1, pin.y + radius);
+    if (Math.abs(y1 - pin.y) < 2) y1 = Math.max(y0, pin.y - radius);
+    if (y1 - y0 <= 2) return null;
+    return { a: { x: s.a.x, y: y0 }, b: { x: s.a.x, y: y1 } };
+  }
+  return s;
+}
+
+function compactAxisCoords(
+  mandatory: Set<number>,
+  optional: Set<number>,
+  maxCoords: number,
+): number[] {
+  const all = new Set<number>([...mandatory, ...optional]);
+  if (all.size <= maxCoords) {
+    return [...all].sort((a, b) => a - b);
+  }
+  const kept = [...mandatory].sort((a, b) => a - b);
+  const optSorted = [...optional].filter((v) => !mandatory.has(v)).sort((a, b) => a - b);
+  for (const v of optSorted) {
+    if (kept.length >= maxCoords) break;
+    if (kept.every((k) => Math.abs(k - v) >= 3)) {
+      kept.push(v);
+    }
+  }
+  return kept.sort((a, b) => a - b);
 }
 
 function pathWireCost(pts: Point[], segs: WireSegment[]): number {
@@ -308,22 +363,26 @@ export function routeAroundObstacles(
     .flatMap((r) => carveEscape(r, start, startDir))
     .flatMap((r) => carveEscape(r, end, endDir));
 
-  // Wires participate only inside a window around the route, and never
-  // when they share an endpoint with it (wires meeting on one pin must
-  // touch there — charging for that would just distort every route).
+  // Wires participate inside a window around the route. When an existing
+  // segment terminates on `start` or `end`, only its immediate pin stub is
+  // trimmed so shared-pin trunks still separate into clean parallel lanes.
   const winX0 = Math.min(start.x, end.x) - WIRE_WINDOW_MARGIN;
   const winX1 = Math.max(start.x, end.x) + WIRE_WINDOW_MARGIN;
   const winY0 = Math.min(start.y, end.y) - WIRE_WINDOW_MARGIN;
   const winY1 = Math.max(start.y, end.y) + WIRE_WINDOW_MARGIN;
-  const near = (p: Point, q: Point) => Math.abs(p.x - q.x) < 1 && Math.abs(p.y - q.y) < 1;
-  const segs = wireSegments.filter((s) => {
-    if (near(s.a, start) || near(s.b, start) || near(s.a, end) || near(s.b, end)) return false;
-    const sx0 = Math.min(s.a.x, s.b.x);
-    const sx1 = Math.max(s.a.x, s.b.x);
-    const sy0 = Math.min(s.a.y, s.b.y);
-    const sy1 = Math.max(s.a.y, s.b.y);
-    return sx1 >= winX0 && sx0 <= winX1 && sy1 >= winY0 && sy0 <= winY1;
-  });
+  const segs: WireSegment[] = [];
+  for (const rawSeg of wireSegments) {
+    const sx0 = Math.min(rawSeg.a.x, rawSeg.b.x);
+    const sx1 = Math.max(rawSeg.a.x, rawSeg.b.x);
+    const sy0 = Math.min(rawSeg.a.y, rawSeg.b.y);
+    const sy1 = Math.max(rawSeg.a.y, rawSeg.b.y);
+    if (sx1 < winX0 || sx0 > winX1 || sy1 < winY0 || sy0 > winY1) continue;
+    const t1 = trimEndpointStub(rawSeg, start, PIN_EXEMPT_RADIUS);
+    if (!t1) continue;
+    const t2 = trimEndpointStub(t1, end, PIN_EXEMPT_RADIUS);
+    if (!t2) continue;
+    segs.push(t2);
+  }
 
   if (rects.length === 0 && segs.length === 0) return null;
 
@@ -341,28 +400,47 @@ export function routeAroundObstacles(
   }
 
   // ── A* over the compressed grid ─────────────────────────────────────
-  const xsSet = new Set<number>([start.x, end.x]);
-  const ysSet = new Set<number>([start.y, end.y]);
+  const mustXs = new Set<number>([start.x, end.x]);
+  const mustYs = new Set<number>([start.y, end.y]);
+  const optXs = new Set<number>([
+    start.x - WIRE_SEPARATION,
+    start.x + WIRE_SEPARATION,
+    end.x - WIRE_SEPARATION,
+    end.x + WIRE_SEPARATION,
+  ]);
+  const optYs = new Set<number>([
+    start.y - WIRE_SEPARATION,
+    start.y + WIRE_SEPARATION,
+    end.y - WIRE_SEPARATION,
+    end.y + WIRE_SEPARATION,
+  ]);
   for (const r of rects) {
-    xsSet.add(r.x);
-    xsSet.add(r.x + r.w);
-    ysSet.add(r.y);
-    ysSet.add(r.y + r.h);
+    mustXs.add(r.x);
+    mustXs.add(r.x + r.w);
+    mustYs.add(r.y);
+    mustYs.add(r.y + r.h);
+    optXs.add(r.x - WIRE_SEPARATION);
+    optXs.add(r.x + r.w + WIRE_SEPARATION);
+    optYs.add(r.y - WIRE_SEPARATION);
+    optYs.add(r.y + r.h + WIRE_SEPARATION);
   }
-  // Corridor lanes beside each wire segment, so the router can run NEXT TO
-  // a wire instead of on it. Without these coordinates the compressed grid
-  // simply has no lane there to choose.
+  // Corridor lanes beside each wire segment (plus segment endpoints so a
+  // shared-pin wire can step onto an adjacent lane right after the pin stub).
   for (const s of segs) {
     if (s.a.y === s.b.y) {
-      ysSet.add(s.a.y - WIRE_SEPARATION);
-      ysSet.add(s.a.y + WIRE_SEPARATION);
+      optYs.add(s.a.y - WIRE_SEPARATION);
+      optYs.add(s.a.y + WIRE_SEPARATION);
+      optXs.add(s.a.x);
+      optXs.add(s.b.x);
     } else {
-      xsSet.add(s.a.x - WIRE_SEPARATION);
-      xsSet.add(s.a.x + WIRE_SEPARATION);
+      optXs.add(s.a.x - WIRE_SEPARATION);
+      optXs.add(s.a.x + WIRE_SEPARATION);
+      optYs.add(s.a.y);
+      optYs.add(s.b.y);
     }
   }
-  const xs = [...xsSet].sort((a, b) => a - b);
-  const ys = [...ysSet].sort((a, b) => a - b);
+  const xs = compactAxisCoords(mustXs, optXs, MAX_COORDS_PER_AXIS);
+  const ys = compactAxisCoords(mustYs, optYs, MAX_COORDS_PER_AXIS);
   if (xs.length > MAX_COORDS_PER_AXIS || ys.length > MAX_COORDS_PER_AXIS) return null;
 
   const cols = xs.length;
@@ -438,21 +516,62 @@ export function routeAroundObstacles(
   return simplified.slice(1, -1);
 }
 
+export interface ObstacleBoardLike {
+  id: string;
+  boardKind: string;
+  x: number;
+  y: number;
+  rotation?: number;
+}
+
+export interface ObstacleComponentLike {
+  id: string;
+  metadataId?: string;
+  x: number;
+  y: number;
+  properties?: Record<string, unknown>;
+}
+
 /**
- * Bounding boxes of every component except the wire's own endpoints,
- * measured from the rendered DOM (store coordinates + element size).
- * Boards are deliberately NOT obstacles: pins live on both board edges
- * and detouring around a board produces absurd routes. Returns [] in
- * non-DOM environments (tests) and for unmounted components.
+ * Bounding boxes of mounted MCU boards on the canvas. Boards stay in the
+ * obstacle list even when a wire terminates on one of their pins:
+ * `routeAroundObstacles` carves an outward escape corridor from the pin
+ * through the nearest board edge so wires exit the header cleanly instead
+ * of slicing across the microcontroller PCB.
+ */
+export function collectBoardRects(boards: ObstacleBoardLike[] = []): ObstacleRect[] {
+  if (typeof document === 'undefined') return [];
+  const out: ObstacleRect[] = [];
+  for (const b of boards) {
+    const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(b.id) : b.id;
+    const mounted =
+      document.getElementById(b.id) ||
+      document.querySelector(`[data-board-id="${esc}"]`);
+    if (!mounted) continue;
+    const box = boardBox(b);
+    if (box.w > 0 && box.h > 0) {
+      out.push({ x: box.left, y: box.top, w: box.w, h: box.h });
+    }
+  }
+  return out;
+}
+
+/**
+ * Bounding boxes of components (excluding breadboard prototyping surfaces and
+ * small 2-pin endpoint parts) plus mounted MCU boards. Large endpoint
+ * components (displays, sensors, ICs >= 48x32) remain obstacles so their
+ * pin escape corridor guides wires off the header rather than over the body.
  */
 export function collectComponentObstacles(
-  components: Array<{ id: string; x: number; y: number }>,
+  components: ObstacleComponentLike[],
   excludeIds: Array<string | undefined>,
+  boards: ObstacleBoardLike[] = [],
 ): ObstacleRect[] {
   const skip = new Set(excludeIds.filter(Boolean));
-  return collectComponentRects(components)
-    .filter((r) => !skip.has(r.id))
+  const compRects = collectComponentRects(components)
+    .filter((r) => !skip.has(r.id) || (r.rect.w >= 48 && r.rect.h >= 32))
     .map((r) => r.rect);
+  return [...compRects, ...collectBoardRects(boards)];
 }
 
 /**
@@ -461,20 +580,26 @@ export function collectComponentObstacles(
  * each wire's endpoint components in memory instead of re-querying.
  */
 export function collectComponentRects(
-  components: Array<{ id: string; x: number; y: number }>,
+  components: ObstacleComponentLike[],
 ): Array<{ id: string; rect: ObstacleRect }> {
   if (typeof document === 'undefined') return [];
   const out: Array<{ id: string; rect: ObstacleRect }> = [];
   for (const c of components) {
+    if (c.metadataId && c.metadataId.startsWith('breadboard')) continue;
     const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(c.id) : c.id;
     const el = document.querySelector(
       `.dynamic-component-wrapper[data-component-id="${esc}"]`,
     ) as HTMLElement | null;
     if (!el) continue;
-    const w = el.offsetWidth;
-    const hh = el.offsetHeight;
-    if (!w || !hh) continue;
-    out.push({ id: c.id, rect: { x: c.x, y: c.y, w, h: hh } });
+    const rawW = el.offsetWidth;
+    const rawH = el.offsetHeight;
+    if (!rawW || !rawH) continue;
+    const quarter = normalizeRotation(c.properties?.rotation) % 180 !== 0;
+    const w = quarter ? rawH : rawW;
+    const h = quarter ? rawW : rawH;
+    const cx = c.x + rawW / 2;
+    const cy = c.y + rawH / 2;
+    out.push({ id: c.id, rect: { x: cx - w / 2, y: cy - h / 2, w, h } });
   }
   return out;
 }

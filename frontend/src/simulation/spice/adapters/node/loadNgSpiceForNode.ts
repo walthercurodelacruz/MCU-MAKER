@@ -85,7 +85,7 @@ function defaultWasmDir(): string {
   // is portable ESM — no `fileURLToPath` (not available in the browser
   // build shim).  This path is only reached in Node test contexts where
   // import.meta.url is a file:// URL.
-  const here = new URL(import.meta.url).pathname;
+  const here = decodeURIComponent(new URL(import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1');
   return path.resolve(here, '../../../../../../public/wasm/ngspice-interactive');
 }
 

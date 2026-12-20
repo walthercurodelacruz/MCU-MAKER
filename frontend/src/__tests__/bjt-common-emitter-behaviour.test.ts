@@ -57,8 +57,8 @@ function rigFor(id: string) {
 }
 
 /** Numeric magnitude of a possibly-complex vector sample. */
-const mag = (v: number | { real: number; imag: number }): number =>
-  typeof v === 'number' ? v : Math.hypot(v.real, v.imag);
+const mag = (v: number | { real: number; im?: number; imag?: number }): number =>
+  typeof v === 'number' ? v : Math.hypot(v.real, v.imag ?? v.im ?? 0);
 
 describe('bjt-common-emitter behaviour', () => {
   it('biases the transistor into the active region', async () => {

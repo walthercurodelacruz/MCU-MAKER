@@ -36,9 +36,9 @@ function makeShim() {
     update: ReturnType<typeof vi.fn>;
     detach: ReturnType<typeof vi.fn>;
   } = {
-    attach: vi.fn(),
-    update: vi.fn(),
-    detach: vi.fn(),
+    attach: vi.fn() as unknown as PiLineHost['attach'] & ReturnType<typeof vi.fn>,
+    update: vi.fn() as unknown as PiLineHost['update'] & ReturnType<typeof vi.fn>,
+    detach: vi.fn() as unknown as PiLineHost['detach'] & ReturnType<typeof vi.fn>,
     ownsPin: (pin: number) => pin === 17,
   };
   const shim = new PiBridgeShim({

@@ -1,7 +1,7 @@
-# MCU Maker v1.2.0 — Reconstrucción Completa en Rust y Suite Nativa
+# MCU Maker v1.4.0 — Reconstrucción Completa en Rust y Suite Nativa
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-1.2.0-10B981?style=for-the-badge&logo=semanticrelease&logoColor=white" alt="Version 1.2.0" />
+  <img src="https://img.shields.io/badge/Version-1.4.0-10B981?style=for-the-badge&logo=semanticrelease&logoColor=white" alt="Version 1.4.0" />
   <img src="https://img.shields.io/badge/Rust-Axum%20%2B%20Tokio%20%2B%20egui-EA580C?style=for-the-badge&logo=rust&logoColor=white" alt="Rust Stack" />
   <img src="https://img.shields.io/badge/Desarrollador-Walther%20Curo%20De%20La%20Cruz-06B6D4?style=for-the-badge&logo=github&logoColor=white" alt="Desarrollador: Walther Curo De La Cruz" />
 </p>
@@ -40,6 +40,9 @@ Reconstrucción 1:1 en Rust con rendimiento nativo y bajo consumo de memoria:
   - Rutas `/api/gateway/:client_id/*path`, `/gateway/:client_id/*path` y `/iot/`.
   - Preserva identificadores `<sessionId>::<boardId>` e inyecta `window.__mcuMakerGatewayShim` para redirigir peticiones `fetch`/`XHR` hacia el servidor web virtual del ESP32.
 - **Telemetría WebSocket en Tiempo Real:** `/api/simulation/ws/:client_id` con emisión automática de estados Wi-Fi (`initializing` / `got_ip`), GPIO, UART y sensores.
+- **Puente Serie USB/COM/PTY/RFC2217 (`serial_bridge`):** `/api/serial-bridge/*` y `/api/serial-bridge/ws/:board_id`, emulando bootloaders STK500v1, STK500v2 y ESP-SLIP (`esptool`) más Monitor Serie bidireccional.
+- **Warmup Asistido de Cores Offline (`warmup`):** `/api/warmup/status`, `/api/warmup/start`, `/api/warmup/cancel` para precompilación inicial de las 9 placas canónicas.
+- **Seguridad Loopback y Protección CSRF/CORS (`QA-SEC-005`):** Middleware que restringe endpoints administrativos del host (`/api/flash/*`, `/api/serial-bridge/*`, `/api/libraries/install`, `/api/config/wifi`, `/api/cache/clear`) a conexiones `localhost` (`127.0.0.1` / `::1`) y valida cabeceras `Origin` confiables, manteniendo abierta la Pasarela IoT LAN (`/iot/*` y `/api/gateway/*`).
 - **Hardware Flasher SSE:** `/api/flash/upload` con lectura concurrente `stdout`/`stderr`.
 - **Servidor SPA Embebido:** Sirve `frontend/dist/` con fallback seguro y protección contra path traversal.
 
@@ -48,6 +51,12 @@ Reconstrucción 1:1 en Rust con rendimiento nativo y bajo consumo de memoria:
 - Carga dinámica multiplataforma de `libqemu-xtensa` (`.dll`/`.so`) y `libqemu-riscv32` (`.dll`/`.so`).
 - Resolución automática de ROMs oficiales (`esp32-v3-rom.bin`, `esp32-v3-rom-app.bin`, `esp32c3-rom.bin`, `esp32s3_rev0_rom.bin`) en `lib_dir`, `fw/` y directorio del ejecutable.
 - Redirección limpia de `stdin`/`stdout` para aislar el canal JSON del multiplexor de QEMU.
+
+### 4. `mcu-maker-ide-bridge` (Integración 0-Drivers con Arduino IDE 2.x)
+
+- Implementa en Rust puro los protocolos oficiales *Pluggable Discovery v1*, *Pluggable Monitor v1* y carga directa (`upload`) de Arduino CLI sin drivers de kernel (100% compatible con Windows 11 HVCI y Linux).
+- Subcomandos: `discovery`, `monitor`, `upload`, `install`, `uninstall`, `status [--json]`.
+- Registra las placas con Modo Puente activo como puertos `mcumaker://<placa>` en *Herramientas -> Puerto*.
 
 ---
 
@@ -70,15 +79,20 @@ rust/
 │   │       ├── app.rs          # Interfaz de usuario por tarjetas
 │   │       ├── theme.rs        # Paleta Dark Slate & Electric Cyan
 │   │       └── process.rs      # Supervisor de procesos y buffer de logs
-│   └── mcu-maker-worker/       # Worker de Simulación QEMU en proceso aislado
+│   ├── mcu-maker-worker/       # Worker de Simulación QEMU en proceso aislado
+│   │   ├── Cargo.toml
+│   │   └── src/
+│   │       └── main.rs         # Carga dinámica de libqemu y ejecución de VMs
+│   └── mcu-maker-ide-bridge/   # Integración Pluggable Discovery/Monitor para Arduino IDE 2.x
 │       ├── Cargo.toml
 │       └── src/
-│           └── main.rs         # Carga dinámica de libqemu y ejecución de VMs
+│           └── main.rs         # CLI 0-drivers (discovery, monitor, upload, install, status)
 └── target/
     └── release/
         ├── mcu-maker-server(.exe)
         ├── mcu-maker-launcher(.exe)
-        └── mcu-maker-worker(.exe)
+        ├── mcu-maker-worker(.exe)
+        └── mcu-maker-ide-bridge(.exe)
 ```
 
 ---
@@ -115,6 +129,6 @@ Los ejecutables optimizados estarán disponibles en `rust/target/release/`.
 
 ## Autoría y Créditos
 
-- **Desarrollador Principal:** **Walther Curo De La Cruz** (2026) — Arquitectura Rust completa (`mcu-maker-server`, `mcu-maker-launcher`, `mcu-maker-worker`), pasarela IoT LAN y empaquetado multiplataforma.
+- **Desarrollador Principal:** **Walther Curo De La Cruz** (2026) — Arquitectura Rust completa (`mcu-maker-server`, `mcu-maker-launcher`, `mcu-maker-worker`, `mcu-maker-ide-bridge`), puente serie USB/COM/PTY/RFC2217, pasarela IoT LAN y empaquetado multiplataforma.
 - **Proyecto Base:** Basado e inspirado en el frontend de código abierto de **[Velxio.dev](https://github.com/davidmonterocrespo24/velxio)** (creado por **David Montero Crespo**) bajo licencia **GNU AGPLv3**.
 - **Núcleos de Emulación:** Motores basados en **Wokwi** (`avr8js`, `rp2040js` por Uri Shaked), **QEMU (lcgamboa / Espressif)** y **ngspice-WASM**.

@@ -54,7 +54,6 @@ import {
 } from '../../utils/analytics';
 import './EditorToolbar.css';
 import { toggleSimulationRecording } from '../../services/simulationRecorder';
-import { getResolvedTheme } from '../../lib/theme';
 
 /**
  * Output-console group for circuit pre-flight + runtime faults. Routing these
@@ -122,30 +121,6 @@ interface EditorToolbarProps {
   rightSlot?: React.ReactNode;
   circuitToolsSlotRef?: React.Ref<HTMLDivElement>;
 }
-
-const BOARD_PILL_ICON: Record<BoardKind, string> = {
-  'arduino-uno': '⬤',
-  'arduino-nano': '▪',
-  'arduino-mega': '▬',
-  attiny85: '▫',
-  'raspberry-pi-pico': '◆',
-  'pi-pico-w': '◇',
-  esp32: '⬡',
-  'esp32-s3': '⬢',
-  'esp32-c3': '⬡',
-};
-
-const BOARD_PILL_COLOR: Record<BoardKind, string> = {
-  'arduino-uno': '#4fc3f7',
-  'arduino-nano': '#4fc3f7',
-  'arduino-mega': '#4fc3f7',
-  attiny85: '#4fc3f7',
-  'raspberry-pi-pico': '#ce93d8',
-  'pi-pico-w': '#ce93d8',
-  esp32: 'var(--color-feedback-success)',
-  'esp32-s3': 'var(--color-feedback-success)',
-  'esp32-c3': 'var(--color-feedback-success)',
-};
 
 export const EditorToolbar = ({
   consoleOpen,
@@ -246,7 +221,7 @@ export const EditorToolbar = ({
   // Synchronous re-entrancy guard: a click while a run/verify is already in
   // flight is ignored, so rapid clicks can't stack multiple verifications.
   const runInFlightRef = useRef(false);
-  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [message, setMessage] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
   const [libManagerOpen, setLibManagerOpen] = useState(false);
   const [bridgeModalOpen, setBridgeModalOpen] = useState(false);
   const [bridgeTick, setBridgeTick] = useState(0);
@@ -914,8 +889,10 @@ export const EditorToolbar = ({
         const esp32Bridge = getEsp32Bridge(activeBoardId);
         const stm32Bridge = getStm32Bridge(activeBoardId);
         const hasLingeringSocket = Boolean(
-          esp32Bridge?.connected || esp32Bridge?.socket ||
-          stm32Bridge?.connected || stm32Bridge?.socket
+          esp32Bridge?.connected ||
+            esp32Bridge?.hasActiveSocket ||
+            stm32Bridge?.connected ||
+            stm32Bridge?.hasActiveSocket
         );
 
         if (board?.running || hasLingeringSocket) {

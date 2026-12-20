@@ -22,6 +22,7 @@
 import { importVlxFile, VlxParseError } from './vlxFile';
 import { importFromWokwiZip } from './wokwiZip';
 import type { ImportResult } from './wokwiZip';
+import { LEGACY_PROJECT_FILE_EXTENSION, PROJECT_FILE_EXTENSION } from '../config/project';
 
 /**
  * Common result shape: `kind` tells callers which path ran, so they can
@@ -50,7 +51,11 @@ export type ProjectImportResult =
 export async function importProjectFile(file: File): Promise<ProjectImportResult> {
   const lower = file.name.toLowerCase();
 
-  if (lower.endsWith('.vlx') || (file.type === 'application/json' && !lower.endsWith('.zip'))) {
+  if (
+    lower.endsWith(PROJECT_FILE_EXTENSION) ||
+    lower.endsWith(LEGACY_PROJECT_FILE_EXTENSION) ||
+    (file.type === 'application/json' && !lower.endsWith('.zip'))
+  ) {
     try {
       await importVlxFile(file);
       return { kind: 'vlx' };
@@ -58,7 +63,7 @@ export async function importProjectFile(file: File): Promise<ProjectImportResult
       // Re-raise with a friendlier prefix.  VlxParseError already has a
       // good message; native errors get a clear context label.
       const msg = err instanceof VlxParseError ? err.message : (err as Error).message;
-      throw new Error(`Could not load .vlx file:\n\n${msg}`);
+      throw new Error(`Could not load ${PROJECT_FILE_EXTENSION} project file:\n\n${msg}`);
     }
   }
 
@@ -69,9 +74,9 @@ export async function importProjectFile(file: File): Promise<ProjectImportResult
 
   throw new Error(
     `Unsupported project file: ${file.name}.\n` +
-      `MCU Maker accepts .vlx (MCU Maker projects) and .zip (Wokwi bundles).`,
+      `MCU Maker accepts ${PROJECT_FILE_EXTENSION} (MCU Maker projects, plus legacy ${LEGACY_PROJECT_FILE_EXTENSION}) and .zip (Wokwi bundles).`,
   );
 }
 
 /** File-input `accept` attribute that pairs with importProjectFile. */
-export const PROJECT_FILE_ACCEPT = '.vlx,.zip,application/json,application/zip';
+export const PROJECT_FILE_ACCEPT = `${PROJECT_FILE_EXTENSION},${LEGACY_PROJECT_FILE_EXTENSION},.zip,application/json,application/zip`;

@@ -129,7 +129,11 @@ ${exampleUrls
 `;
 
 const outPath = resolve(__dirname, '../public/sitemap.xml');
-writeFileSync(outPath, xml.trimStart(), 'utf-8');
+const nextXml = xml.trimStart();
+const existingXml = existsSync(outPath) ? readFileSync(outPath, 'utf-8') : null;
+if (existingXml === null || existingXml.replace(/\r\n/g, '\n') !== nextXml.replace(/\r\n/g, '\n')) {
+  writeFileSync(outPath, nextXml, 'utf-8');
+}
 console.log(`sitemap.xml generated → ${indexable.length + exampleIds.length} URLs (${TODAY}) [${indexable.length} routes + ${exampleIds.length} examples]`);
 
 // Ping search engines (optional)

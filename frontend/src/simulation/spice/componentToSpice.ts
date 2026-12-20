@@ -41,7 +41,7 @@ export type Mapper = (
 // ── Helpers ────────────────────────────────────────────────────────────────
 
 function twoPin(
-  comp: ComponentForSpice,
+  _comp: ComponentForSpice,
   netLookup: NetLookup,
   pinA: string,
   pinB: string,
@@ -672,7 +672,7 @@ const MAPPERS: Record<string, Mapper> = {
     const term1 = t1l ?? t1r ?? netLookup('A');
     const term2 = t2l ?? t2r ?? netLookup('B');
     if (term1 && term2) {
-      const R = Boolean(comp.properties.pressed) ? 0.01 : 1e9;
+      const R = comp.properties.pressed ? 0.01 : 1e9;
       cards.push(`R_${comp.id}_sw ${term1} ${term2} ${R}`);
     }
     return cards.length ? { cards, modelsUsed: new Set() } : null;

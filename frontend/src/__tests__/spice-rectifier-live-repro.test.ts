@@ -28,7 +28,7 @@
  * and writes ADCH/ADCL into r20/r21. By polling ADCH across simulated time,
  * we can prove whether the rectified waveform is reaching the MCU.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { buildInputFromStore } from '../simulation/spice/storeAdapter';
 import { buildNetlist } from '../simulation/spice/NetlistBuilder';
 import { solveInput } from './helpers/solveInput';
@@ -110,7 +110,7 @@ describe('Half-Wave Rectifier — layer-by-layer reproduction', () => {
   it('traces every pipeline layer with logs so we can spot the failure point', async () => {
     // ── L1 ────────────────────────────────────────────────────────────────
     const snap = rectifierSnapshot();
-    const input = buildInputFromStore(snap);
+    const input = buildInputFromStore(snap as unknown as Parameters<typeof buildInputFromStore>[0]);
     console.log('\n=== L1 buildInputFromStore ===');
     console.log('analysis:', input.analysis);
     console.log(

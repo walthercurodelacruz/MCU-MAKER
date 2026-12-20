@@ -106,6 +106,7 @@ function setupBuzzer() {
     { addEventListener: vi.fn(), removeEventListener: vi.fn(), playing: false } as any,
     sim,
     (name: string) => (name === '1' ? 11 : null),
+    'buzzer-test',
   );
   attached.push(cleanup);
   return { sim, cleanup, hit: (ocr: number, simMs: number, clickMs = 25) => {
@@ -161,7 +162,6 @@ describe('Buzzer — metronome quality', () => {
     const { sim, cleanup } = setupBuzzer();
     void cleanup;
     let pwm!: (p: number, dc: number, t?: number) => void;
-    sim.pinManager.onPwmChange.mock.calls; // noop ref
     // re-grab the callback captured during setup
     pwm = sim.pinManager.onPwmChange.mock.calls[0][1];
 

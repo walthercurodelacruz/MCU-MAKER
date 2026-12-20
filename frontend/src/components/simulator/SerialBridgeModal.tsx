@@ -73,7 +73,15 @@ export function SerialBridgeModal({ isOpen, onClose, board }: SerialBridgeModalP
 
   useEffect(() => {
     if (!isOpen) return;
-    void refreshPorts();
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) {
+        void refreshPorts();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen, refreshPorts]);
 
   useEffect(() => {
@@ -91,7 +99,7 @@ export function SerialBridgeModal({ isOpen, onClose, board }: SerialBridgeModalP
 
   const isEsp32 = boardKind.startsWith('esp32');
   const isMega = boardKind === 'arduino-mega';
-  const effectivePort = (manualPort.trim() || selectedPort.trim());
+  const effectivePort = manualPort.trim() || selectedPort.trim();
 
   const handleStart = async () => {
     setBusy(true);
@@ -152,14 +160,23 @@ export function SerialBridgeModal({ isOpen, onClose, board }: SerialBridgeModalP
           : 'Escuchando conexión externa';
 
   const progressPct =
-    progress && progress.total > 0 ? Math.min(100, Math.round((progress.bytes / progress.total) * 100)) : 0;
+    progress && progress.total > 0
+      ? Math.min(100, Math.round((progress.bytes / progress.total) * 100))
+      : 0;
 
   return (
     <div className="sb-overlay" onClick={onClose}>
       <div className="sb-modal" onClick={(e) => e.stopPropagation()}>
         <div className="sb-header">
           <div className="sb-title-wrap">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" strokeWidth="2">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="#22d3ee"
+              strokeWidth="2"
+            >
               <path d="M12 2v12" />
               <path d="M8 6l4-4 4 4" />
               <circle cx="12" cy="18" r="3" />
@@ -175,9 +192,10 @@ export function SerialBridgeModal({ isOpen, onClose, board }: SerialBridgeModalP
 
         <div className="sb-body">
           <p className="sb-desc">
-            Conecta <strong>Arduino IDE</strong> (o PlatformIO) directamente a esta placa simulada como si
-            estuviera conectada a tu USB: al pulsar <strong>Subir</strong> en Arduino IDE el firmware se
-            carga automáticamente en el circuito y el <strong>Monitor Serie</strong> funciona en ambos sentidos.
+            Conecta <strong>Arduino IDE</strong> (o PlatformIO) directamente a esta placa simulada
+            como si estuviera conectada a tu USB: al pulsar <strong>Subir</strong> en Arduino IDE el
+            firmware se carga automáticamente en el circuito y el <strong>Monitor Serie</strong>{' '}
+            funciona en ambos sentidos.
           </p>
 
           {activeSession && (
@@ -198,7 +216,10 @@ export function SerialBridgeModal({ isOpen, onClose, board }: SerialBridgeModalP
               {activeSession.state === 'uploading' && progress && (
                 <div>
                   <div className="sb-progress-track">
-                    <div className="sb-progress-fill" style={{ width: `${Math.max(8, progressPct)}%` }} />
+                    <div
+                      className="sb-progress-fill"
+                      style={{ width: `${Math.max(8, progressPct)}%` }}
+                    />
                   </div>
                 </div>
               )}
@@ -243,27 +264,38 @@ export function SerialBridgeModal({ isOpen, onClose, board }: SerialBridgeModalP
 
           {transport === 'ide' && (
             <div className="sb-info-box">
-              <strong>Integración nativa, sin drivers ni permisos de administrador</strong> (compatible con
-              Windows 11 HVCI y Linux). Al activar el puente, MCU Maker registra su integración en Arduino IDE
-              y la placa aparece en <strong>Herramientas → Puerto</strong> como{' '}
-              <code>mcumaker://{boardId}</code>.
+              <strong>Integración nativa, sin drivers ni permisos de administrador</strong>{' '}
+              (compatible con Windows 11 HVCI y Linux). Al activar el puente, MCU Maker registra su
+              integración en Arduino IDE y la placa aparece en{' '}
+              <strong>Herramientas → Puerto</strong> como <code>mcumaker://{boardId}</code>.
               <ol style={{ margin: '8px 0 0 18px', padding: 0 }}>
                 <li>Activa el puente aquí.</li>
                 <li>
                   En Arduino IDE elige la placa{' '}
-                  <strong>{isEsp32 ? 'ESP32 Dev Module / ESP32S3 / ESP32C3 Dev Module' : isMega ? 'Arduino Mega or Mega 2560' : 'Arduino Uno / Nano'}</strong>{' '}
+                  <strong>
+                    {isEsp32
+                      ? 'ESP32 Dev Module / ESP32S3 / ESP32C3 Dev Module'
+                      : isMega
+                        ? 'Arduino Mega or Mega 2560'
+                        : 'Arduino Uno / Nano'}
+                  </strong>{' '}
                   y el puerto <strong>MCU Maker</strong>.
                 </li>
-                <li>Pulsa <strong>Subir</strong>: el firmware se carga en el circuito. El Monitor Serie funciona en ambos sentidos.</li>
+                <li>
+                  Pulsa <strong>Subir</strong>: el firmware se carga en el circuito. El Monitor
+                  Serie funciona en ambos sentidos.
+                </li>
               </ol>
               {idePlugin && !idePlugin.ide_detected && (
                 <div style={{ marginTop: 8 }}>
-                  No se detectó Arduino IDE 2.x con los cores <em>Arduino AVR Boards</em> / <em>esp32</em>. Instálalos desde el
-                  Gestor de placas del IDE (una sola vez).
+                  No se detectó Arduino IDE 2.x con los cores <em>Arduino AVR Boards</em> /{' '}
+                  <em>esp32</em>. Instálalos desde el Gestor de placas del IDE (una sola vez).
                 </div>
               )}
               {idePlugin?.installed && (
-                <div style={{ marginTop: 8 }}>Integración instalada ✓. Si Arduino IDE estaba abierto, reinícialo la primera vez.</div>
+                <div style={{ marginTop: 8 }}>
+                  Integración instalada ✓. Si Arduino IDE estaba abierto, reinícialo la primera vez.
+                </div>
               )}
             </div>
           )}
@@ -271,7 +303,10 @@ export function SerialBridgeModal({ isOpen, onClose, board }: SerialBridgeModalP
           {transport === 'serial' && (
             <>
               <div className="sb-field">
-                <label>Puerto COM del lado de MCU Maker (el otro extremo del par lo eliges en Arduino IDE)</label>
+                <label>
+                  Puerto COM del lado de MCU Maker (el otro extremo del par lo eliges en Arduino
+                  IDE)
+                </label>
                 <div className="sb-row">
                   <select
                     className="sb-select"
@@ -289,7 +324,11 @@ export function SerialBridgeModal({ isOpen, onClose, board }: SerialBridgeModalP
                       <option value="">No se detectaron puertos COM</option>
                     )}
                   </select>
-                  <button className="sb-btn" onClick={() => void refreshPorts()} disabled={loadingPorts}>
+                  <button
+                    className="sb-btn"
+                    onClick={() => void refreshPorts()}
+                    disabled={loadingPorts}
+                  >
                     {loadingPorts ? 'Buscando...' : 'Actualizar'}
                   </button>
                 </div>
@@ -312,16 +351,18 @@ export function SerialBridgeModal({ isOpen, onClose, board }: SerialBridgeModalP
                   <br />
                   {portsInfo.hvci_enabled ? (
                     <>
-                      Tu Windows 11 tiene <strong>Integridad de memoria (HVCI)</strong> activada. Instala{' '}
-                      <strong>HHD Free Virtual Serial Ports</strong> (driver WHQL firmado compatible con
-                      Windows 11) y crea un par puente (ej. <code>COM10 ↔ COM11</code>). Luego selecciona{' '}
-                      <code>COM11</code> aquí y <code>COM10</code> en <strong>Arduino IDE → Herramientas → Puerto</strong>.
+                      Tu Windows 11 tiene <strong>Integridad de memoria (HVCI)</strong> activada.
+                      Instala <strong>HHD Free Virtual Serial Ports</strong> (driver WHQL firmado
+                      compatible con Windows 11) y crea un par puente (ej.{' '}
+                      <code>COM10 ↔ COM11</code>). Luego selecciona <code>COM11</code> aquí y{' '}
+                      <code>COM10</code> en <strong>Arduino IDE → Herramientas → Puerto</strong>.
                     </>
                   ) : (
                     <>
-                      Instala <strong>com0com</strong> o <strong>HHD Free Virtual Serial Ports</strong> para
-                      crear un par virtual (ej. <code>COM10 ↔ COM11</code>). Selecciona <code>COM11</code> aquí
-                      y <code>COM10</code> en <strong>Arduino IDE → Herramientas → Puerto</strong>.
+                      Instala <strong>com0com</strong> o{' '}
+                      <strong>HHD Free Virtual Serial Ports</strong> para crear un par virtual (ej.{' '}
+                      <code>COM10 ↔ COM11</code>). Selecciona <code>COM11</code> aquí y{' '}
+                      <code>COM10</code> en <strong>Arduino IDE → Herramientas → Puerto</strong>.
                     </>
                   )}
                 </div>
@@ -331,9 +372,9 @@ export function SerialBridgeModal({ isOpen, onClose, board }: SerialBridgeModalP
 
           {transport === 'pty' && (
             <div className="sb-info-box">
-              <strong>Modo PTY nativo de Linux (0 drivers):</strong> Al activar el puente, MCU Maker creará
-              automáticamente un dispositivo <code>/dev/pts/N</code> listo para abrirse desde Arduino IDE o
-              Monitor Serie.
+              <strong>Modo PTY nativo de Linux (0 drivers):</strong> Al activar el puente, MCU Maker
+              creará automáticamente un dispositivo <code>/dev/pts/N</code> listo para abrirse desde
+              Arduino IDE o Monitor Serie.
             </div>
           )}
 
@@ -352,9 +393,9 @@ export function SerialBridgeModal({ isOpen, onClose, board }: SerialBridgeModalP
                 />
               </div>
               <div className="sb-info-box">
-                <strong>Modo sin drivers (compatible con Windows 11 HVCI):</strong> Permite subir firmware y
-                abrir consola serial directamente por red local desde <code>avrdude</code>,{' '}
-                <code>esptool</code> o <strong>PlatformIO</strong>:
+                <strong>Modo sin drivers (compatible con Windows 11 HVCI):</strong> Permite subir
+                firmware y abrir consola serial directamente por red local desde{' '}
+                <code>avrdude</code>, <code>esptool</code> o <strong>PlatformIO</strong>:
                 <code className="sb-code">{tcpCliExample}</code>
               </div>
             </>
@@ -368,7 +409,11 @@ export function SerialBridgeModal({ isOpen, onClose, board }: SerialBridgeModalP
             Cerrar
           </button>
           {activeSession ? (
-            <button className="sb-btn sb-btn-danger" onClick={() => void handleStop()} disabled={busy}>
+            <button
+              className="sb-btn sb-btn-danger"
+              onClick={() => void handleStop()}
+              disabled={busy}
+            >
               {busy ? 'Deteniendo...' : 'Detener Puente'}
             </button>
           ) : (

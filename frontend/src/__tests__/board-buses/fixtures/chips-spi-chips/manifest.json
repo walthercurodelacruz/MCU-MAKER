@@ -1,17 +1,17 @@
 {
   "spi-probe": {
-    "sourceSha256": "1a2510e04269a1ec0ae9b6540999816169e0a6c826ef32f3e932594baf1c6908"
+    "sourceSha256": "274c16cb5d7e6d04eaadd1a6122bd5ea8329dd52e25f73511966e88706ccf08a"
   },
   "spi-dual": {
-    "sourceSha256": "685d68a6e4963a9b3497bc894143bef8315542a59a8af4137390d94efa0356ca"
+    "sourceSha256": "bec7672616a458b05d1be776ed924b0f0e154ba8e43efbbc28c0169d543cc643"
   },
   "sn74hc595": {
-    "sourceSha256": "7f78813e6ba5d9c333637773b878b5ca512aba34d727f4b0e1c4bde3ed1213ab"
+    "sourceSha256": "4bf3e62b20befcc63d3bcaa4d32a8a1ef4ad2cfff8b000a7a74bbbc23bff9232"
   },
   "mcp3008": {
-    "sourceSha256": "9e92f3cf2e0e18aeada0a466d0342d4998558ffb4cec6839dce4eae483e5c813"
+    "sourceSha256": "54036b544347be28bbae0ccba9f6baaf2078824d161c730daec59cd234b23b70"
   },
   "eeprom-24c01": {
-    "sourceSha256": "4752c28db8aba350e01576ffccc2faa497c529b829ab621dd2aaa8cd2ba8ac12"
+    "sourceSha256": "6c68b0b7e8b83f7a9c4f095c459829ee661fa62130e94ff0ffd79aa0fc508c69"
   }
 }

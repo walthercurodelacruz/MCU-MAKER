@@ -244,6 +244,16 @@ export const ExamplesGallery: React.FC<ExamplesGalleryProps> = ({ onLoadExample 
           <path d="M9 13v2" />
         </svg>
       ),
+      motors: (
+        <svg {...svgProps}>
+          <circle cx="12" cy="12" r="7" />
+          <circle cx="12" cy="12" r="2.5" />
+          <path d="M12 2v3" />
+          <path d="M12 19v3" />
+          <path d="M2 12h3" />
+          <path d="M19 12h3" />
+        </svg>
+      ),
       circuits: (
         <svg {...svgProps}>
           <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />

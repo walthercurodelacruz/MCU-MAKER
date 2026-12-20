@@ -150,15 +150,18 @@ const epKey = (compId: string, pin: string) => `${compId}::${pin}`;
 class UnionFind {
   private parent = new Map<string, string>();
   find(x: string): string {
-    let r = this.parent.get(x);
-    if (r === undefined) {
+    const init = this.parent.get(x);
+    if (init === undefined) {
       this.parent.set(x, x);
       return x;
     }
-    while (r !== this.parent.get(r)) {
-      const gp = this.parent.get(r)!;
-      this.parent.set(r, this.parent.get(gp)!);
-      r = gp;
+    let r: string = init;
+    while (true) {
+      const p = this.parent.get(r);
+      if (p === undefined || p === r) break;
+      const gp = this.parent.get(p);
+      if (gp !== undefined) this.parent.set(r, gp);
+      r = p;
     }
     return r;
   }

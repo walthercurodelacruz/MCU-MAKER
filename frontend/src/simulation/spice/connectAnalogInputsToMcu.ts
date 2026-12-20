@@ -203,7 +203,7 @@ export function connectAnalogInputsToMcu(): () => void {
         if (driven.has(gpioPin)) continue;
         // A part drives this channel itself — leave it alone (see above).
         if (isPartOwnedPin(board.id, gpioPin)) continue;
-        setAdcVoltage(sim, gpioPin, clamped);
+        setAdcVoltage(sim as Parameters<typeof setAdcVoltage>[0], gpioPin, clamped);
       }
     }
   }

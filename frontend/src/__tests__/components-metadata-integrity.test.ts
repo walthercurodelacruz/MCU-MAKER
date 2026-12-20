@@ -141,7 +141,9 @@ describe('components-metadata.json — file integrity', () => {
     // box used to stand in, and read as "ERATUR" in the dialog's header).
     const bad: string[] = [];
     for (const e of entries) {
-      if (typeof e.thumbnail !== 'string' || (e.thumbnail !== '' && !e.thumbnail.trim().startsWith('<svg'))) {
+      const trimmed = typeof e.thumbnail === 'string' ? e.thumbnail.trim() : '';
+      const hasSvgRoot = trimmed.includes('<svg') && !trimmed.includes('<img');
+      if (typeof e.thumbnail !== 'string' || (trimmed !== '' && !hasSvgRoot)) {
         bad.push(e.id);
       }
     }

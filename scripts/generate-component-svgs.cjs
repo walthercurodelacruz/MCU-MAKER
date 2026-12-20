@@ -17,6 +17,22 @@ const OUT_DIR      = path.resolve(__dirname, '../frontend/public/component-svgs'
 const BOARDS_DIR   = path.resolve(__dirname, '../frontend/public/boards');
 const METADATA_PATH= path.resolve(__dirname, '../frontend/public/components-metadata.json');
 
+function writeTextIfChanged(targetPath, nextContent) {
+  if (fs.existsSync(targetPath)) {
+    const existing = fs.readFileSync(targetPath, 'utf-8');
+    if (existing.replace(/\r\n/g, '\n') === nextContent.replace(/\r\n/g, '\n')) {
+      return false;
+    }
+  }
+  fs.writeFileSync(targetPath, nextContent, 'utf-8');
+  return true;
+}
+
+function copyTextIfChanged(srcPath, targetPath) {
+  const nextContent = fs.readFileSync(srcPath, 'utf-8');
+  return writeTextIfChanged(targetPath, nextContent);
+}
+
 function findCjsDir() {
   const candidates = [
     path.resolve(__dirname, '../frontend/node_modules/@wokwi/elements/dist/cjs'),
@@ -301,7 +317,7 @@ for (const [id, fileName, defaultProps, useRenderSVG] of WOKWI_ELEMENTS) {
     const svgStr = extractSvg(String(result));
     if (svgStr) {
       const fullSvg = normalizeSvgDimensions(svgStr);
-      fs.writeFileSync(path.join(OUT_DIR, `${id}.svg`), fullSvg, 'utf-8');
+      writeTextIfChanged(path.join(OUT_DIR, `${id}.svg`), fullSvg);
       console.log(`  ✓ ${id}.svg`);
     }
   } catch (err) {
@@ -335,7 +351,7 @@ for (const [id, srcFile] of BOARD_COPIES) {
   const src = path.join(BOARDS_DIR, srcFile);
   if (fs.existsSync(src)) {
     const normalized = normalizeSvgDimensions(fs.readFileSync(src, 'utf-8'));
-    fs.writeFileSync(path.join(OUT_DIR, `${id}.svg`), normalized, 'utf-8');
+    writeTextIfChanged(path.join(OUT_DIR, `${id}.svg`), normalized);
     console.log(`  ✓ ${id}.svg ← boards/${srcFile}`);
   }
 }
@@ -343,19 +359,19 @@ for (const [id, srcFile] of BOARD_COPIES) {
 // Copy a4988.svg from components/ if present
 const a4988Src = path.resolve(__dirname, '../frontend/public/components/a4988.svg');
 if (fs.existsSync(a4988Src)) {
-  fs.copyFileSync(a4988Src, path.join(OUT_DIR, 'a4988.svg'));
+  copyTextIfChanged(a4988Src, path.join(OUT_DIR, 'a4988.svg'));
   console.log('  ✓ a4988.svg ← components/a4988.svg');
 }
 
 // Copy breadboards to root component-svgs directory for uniform access
 const bbFull = path.join(OUT_DIR, 'fritzing/breadboard-full.svg');
 if (fs.existsSync(bbFull)) {
-  fs.copyFileSync(bbFull, path.join(OUT_DIR, 'breadboard.svg'));
+  copyTextIfChanged(bbFull, path.join(OUT_DIR, 'breadboard.svg'));
   console.log('  ✓ breadboard.svg ← fritzing/breadboard-full.svg');
 }
 const bbMini = path.join(OUT_DIR, 'fritzing/breadboard-mini.svg');
 if (fs.existsSync(bbMini)) {
-  fs.copyFileSync(bbMini, path.join(OUT_DIR, 'breadboard-mini.svg'));
+  copyTextIfChanged(bbMini, path.join(OUT_DIR, 'breadboard-mini.svg'));
   console.log('  ✓ breadboard-mini.svg ← fritzing/breadboard-mini.svg');
 }
 
@@ -363,7 +379,7 @@ if (fs.existsSync(bbMini)) {
 const SVG_HEADER = '<?xml version="1.0" encoding="UTF-8"?>\n';
 
 function writeSvg(id, content) {
-  fs.writeFileSync(path.join(OUT_DIR, `${id}.svg`), SVG_HEADER + content.trim(), 'utf-8');
+  writeTextIfChanged(path.join(OUT_DIR, `${id}.svg`), SVG_HEADER + content.trim());
   console.log(`  ✓ [Handcrafted] ${id}.svg`);
 }
 
@@ -988,14 +1004,14 @@ if (fs.existsSync(METADATA_PATH)) {
   for (const comp of meta.components) {
     const svgFile = path.join(OUT_DIR, `${comp.id}.svg`);
     if (fs.existsSync(svgFile)) {
-      let content = fs.readFileSync(svgFile, 'utf-8');
+      let content = fs.readFileSync(svgFile, 'utf-8').replace(/\r\n/g, '\n');
       content = content.replace(/^<\?xml[^>]*\?>\s*/i, '').trim();
       comp.thumbnail = content;
       updatedCount++;
     }
   }
 
-  fs.writeFileSync(METADATA_PATH, JSON.stringify(meta, null, 2), 'utf-8');
+  writeTextIfChanged(METADATA_PATH, JSON.stringify(meta, null, 2));
   console.log(`✅ Updated ${updatedCount} thumbnails in components-metadata.json`);
 }
 

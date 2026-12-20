@@ -10,7 +10,7 @@
 
 set -euo pipefail
 
-VERSION="1.3.0"
+VERSION="1.4.0"
 APP_NAME="MCU-Maker"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
@@ -35,8 +35,23 @@ cargo build --manifest-path rust/Cargo.toml --release
 
 # 2. Frontend
 echo "[2/5] Verificando compilación frontend (dist)..."
-if [ ! -f frontend/dist/index.html ]; then
-  (cd frontend && npm install --legacy-peer-deps && npm run build:docker)
+NEED_FE_BUILD=0
+if [ ! -f frontend/dist/index.html ] || [ "${FORCE_FRONTEND_BUILD:-0}" = "1" ]; then
+  NEED_FE_BUILD=1
+elif [ frontend/package.json -nt frontend/dist/index.html ] \
+  || [ -n "$(find frontend/src frontend/public -newer frontend/dist/index.html -print -quit 2>/dev/null)" ]; then
+  NEED_FE_BUILD=1
+fi
+if [ "$NEED_FE_BUILD" -eq 1 ]; then
+  (
+    cd frontend
+    if [ ! -d node_modules ]; then
+      npm install --legacy-peer-deps
+    fi
+    npm run build:docker
+  )
+else
+  echo "--> frontend/dist ya está actualizado."
 fi
 
 # 3. Preparar AppDir
@@ -51,6 +66,7 @@ mkdir -p "$APPDIR/usr/bin" \
          "$APPDIR/usr/share/mcu-maker/prebuilt/artifacts" \
          "$APPDIR/usr/share/mcu-maker/sdk" \
          "$APPDIR/usr/share/applications" \
+         "$APPDIR/usr/share/mime/packages" \
          "$APPDIR/usr/share/icons/hicolor/512x512/apps"
 
 # Copiar binarios compilados
@@ -137,15 +153,29 @@ done
 install -m 0644 frontend/public/android-chrome-512.png "$APPDIR/mcu-maker.png"
 install -m 0644 frontend/public/android-chrome-512.png "$APPDIR/usr/share/icons/hicolor/512x512/apps/mcu-maker.png"
 
+cat > "$APPDIR/usr/share/mime/packages/mcu-maker.xml" <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-mcu-maker+json">
+    <comment>Proyecto de MCU Maker (.mcum)</comment>
+    <sub-class-of type="application/json"/>
+    <glob pattern="*.mcum"/>
+    <icon name="mcu-maker"/>
+  </mime-type>
+</mime-info>
+EOF
+chmod 0644 "$APPDIR/usr/share/mime/packages/mcu-maker.xml"
+
 cat > "$APPDIR/mcu-maker.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=MCU Maker
 Comment=Plataforma abierta de simulación de microcontroladores
-Exec=AppRun
+Exec=AppRun %f
 Icon=mcu-maker
 Terminal=false
 Categories=Development;Electronics;Education;
+MimeType=application/x-mcu-maker+json;
 StartupWMClass=MCU Maker Launcher
 EOF
 

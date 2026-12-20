@@ -19,6 +19,15 @@ import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import LanguageDetector from "i18next-browser-languagedetector";
 
+import esCommon from "./locales/es/common.json";
+import esCommon2 from "./locales/es/common2.json";
+import esReleases from "./locales/es/releases.json";
+import esDocs from "./locales/es/docs.json";
+import esDocs2 from "./locales/es/docs2.json";
+import esSeo from "./locales/es/seo.json";
+import esSeo2 from "./locales/es/seo2.json";
+import esSeo3 from "./locales/es/seo3.json";
+import esSeo4 from "./locales/es/seo4.json";
 import enCommon from "./locales/en/common.json";
 import enCommon2 from "./locales/en/common2.json";
 import enReleases from "./locales/en/releases.json";
@@ -77,6 +86,18 @@ void i18n
   .use(initReactI18next)
   .init({
     resources: {
+      es: {
+        common: {
+          ...deepMerge(deepMerge(esCommon, esCommon2), esReleases),
+          seo: {
+            ...esSeo.seo,
+            ...esSeo2.seo,
+            ...esSeo3.seo,
+            ...esSeo4.seo,
+          },
+          docs: { ...esDocs.docs, ...esDocs2.docs },
+        },
+      },
       en: {
         common: {
           ...deepMerge(deepMerge(enCommon, enCommon2), enReleases),
@@ -99,7 +120,7 @@ void i18n
     // `i18n.language !== target` guard was already satisfied so the bundle
     // was never fetched.
     lng: DEFAULT_LOCALE,
-    fallbackLng: DEFAULT_LOCALE,
+    fallbackLng: [DEFAULT_LOCALE, "en"],
     supportedLngs: SUPPORTED_LANGS,
     // Our locale codes are lowercase with a lowercase region ("zh-cn",
     // "pt-br"). i18next's default code formatting rewrites those to
@@ -129,7 +150,6 @@ void i18n
  * before triggering i18n.changeLanguage() for instant UI swap.
  */
 export async function loadLocale(locale: Locale): Promise<void> {
-  if (locale === DEFAULT_LOCALE) return;
   if (i18n.hasResourceBundle(locale, "common")) return;
   const [
     commonMod,

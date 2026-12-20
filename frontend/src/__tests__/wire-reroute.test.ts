@@ -192,4 +192,44 @@ describe('re-route pass — null route materialises the CHECKED elbow', () => {
       expect(inX && inY && !aIn && !bIn, `segment (${a.x},${a.y})->(${b.x},${b.y}) crosses blk`).toBe(false);
     }
   });
+
+  it('treats mounted MCU boards as obstacles so wires route around the PCB', () => {
+    document.body.innerHTML = '';
+    const s = useSimulatorStore.getState();
+    // Place an Arduino Uno (274x202) at (100, 50) -> spans x: 100..374, y: 50..252
+    for (const b of useSimulatorStore.getState().boards) {
+      s.removeBoard(b.id);
+    }
+    const boardId = s.addBoard('arduino-uno', 100, 50);
+    const boardEl = document.createElement('div');
+    boardEl.id = boardId;
+    document.body.appendChild(boardEl);
+
+    s.setComponents([
+      { id: 'leftPart', metadataId: 'resistor', x: 10, y: 140, properties: {} },
+      { id: 'rightPart', metadataId: 'resistor', x: 450, y: 140, properties: {} },
+    ] as never);
+    mountComponent('leftPart');
+    mountComponent('rightPart');
+
+    s.setWires([wireBetween('across', 'leftPart', 'rightPart', { autoRouted: true })] as never);
+    s.recalculateAllWirePositions();
+
+    const w = useSimulatorStore.getState().wires[0];
+    expect(w.waypoints.length).toBeGreaterThan(0);
+    const pts = expandOrthogonalPoints([
+      { x: w.start.x, y: w.start.y },
+      ...w.waypoints,
+      { x: w.end.x, y: w.end.y },
+    ]);
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1];
+      const b = pts[i];
+      if (a.y === b.y) {
+        const hitsBoard =
+          a.y > 50 && a.y < 252 && Math.max(a.x, b.x) > 100 && Math.min(a.x, b.x) < 374;
+        expect(hitsBoard, `horizontal segment at y=${a.y} crossed Arduino PCB`).toBe(false);
+      }
+    }
+  });
 });

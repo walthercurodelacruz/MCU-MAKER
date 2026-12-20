@@ -94,7 +94,7 @@ describe('issue #270 — the serial note for a blank-NVS connect', () => {
     const chunk = `[  40][E][STA.cpp:357] connect(): STA connect failed! ${MARKER}\r\n`;
     const out = annotateSerialChunk('', chunk);
     expect(out).toContain('NVS');
-    expect(out).toContain('MCU-Maker-GUEST');
+    expect(out).toContain('MCU-MAKER-GUEST');
   });
 
   it('does not repeat itself while the same run keeps failing', async () => {

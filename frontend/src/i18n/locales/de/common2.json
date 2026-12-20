@@ -21,7 +21,7 @@
         "title": "Arduino-Bibliotheken suchen und installieren",
         "label": "Bibliotheken"
       },
-      "import": "Projekt importieren (.vlx MCU Maker oder .zip Wokwi)",
+      "import": "Projekt importieren (.mcum MCU Maker oder .zip Wokwi)",
       "export": "Aktuelles Projekt als .zip-Datei exportieren",
       "uploadFirmware": "Firmware hochladen (.hex, .bin, .elf, .ihex) zur Umgehung der Kompilierung",
       "toggleConsole": "Ausgabekonsole umschalten",
@@ -33,7 +33,7 @@
       "exportBom": "Stückliste exportieren (CSV — Pro)",
       "exportScreenshot": "Schaltplan als Bild exportieren (PNG — Pro)",
       "importLabel": "Projekt importieren",
-      "exportVlxLabel": "Projekt exportieren (.vlx)",
+      "exportVlxLabel": "Projekt exportieren (.mcum)",
       "exportLabel": "Projekt exportieren (.zip)",
       "exportBomLabel": "Stückliste (CSV)",
       "exportScreenshotLabel": "Schaltplanbild (PNG)",

@@ -185,7 +185,9 @@ export function useWebcamFrames(
   const [lastDownscaled, setLastDownscaled] = useState(false);
 
   const maxBytesRef = useRef(maxFrameBytes);
-  maxBytesRef.current = maxFrameBytes;
+  useEffect(() => {
+    maxBytesRef.current = maxFrameBytes;
+  }, [maxFrameBytes]);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);

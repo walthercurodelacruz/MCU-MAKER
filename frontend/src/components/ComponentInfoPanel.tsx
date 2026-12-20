@@ -232,8 +232,10 @@ export const ComponentInfoPanel: React.FC<ComponentInfoPanelProps> = ({
   // Handlers are read through refs so the listeners bind once per mount.
   const enterRef = React.useRef(onPanelEnter);
   const leaveRef = React.useRef(onPanelLeave);
-  enterRef.current = onPanelEnter;
-  leaveRef.current = onPanelLeave;
+  React.useEffect(() => {
+    enterRef.current = onPanelEnter;
+    leaveRef.current = onPanelLeave;
+  }, [onPanelEnter, onPanelLeave]);
   React.useEffect(() => {
     const el = ref.current;
     if (!el) return;

@@ -387,7 +387,9 @@ describe('chips-spi fixtures', () => {
       'eeprom-24c01': gallery('eeprom-24c01.c'),
     };
     for (const [name, path] of Object.entries(sources)) {
-      const sha = createHash('sha256').update(readFileSync(path)).digest('hex');
+      const sha = createHash('sha256')
+        .update(readFileSync(path, 'utf-8').replace(/\r\n/g, '\n'))
+        .digest('hex');
       expect(manifest[name]?.sourceSha256, `${name}.wasm is stale`).toBe(sha);
     }
   });

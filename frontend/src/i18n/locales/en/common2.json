@@ -23,7 +23,7 @@
         "title": "Search and install Arduino libraries",
         "label": "Libraries"
       },
-      "import": "Import project (.vlx MCU Maker or .zip Wokwi)",
+      "import": "Import project (.mcum MCU Maker or .zip Wokwi)",
       "export": "Export the current project as a .zip file",
       "uploadFirmware": "Upload firmware (.hex, .bin, .elf, .ihex) to bypass compilation",
       "toggleConsole": "Toggle Output Console",
@@ -35,7 +35,7 @@
       "exportBom": "Export Bill of Materials (CSV — Pro)",
       "exportScreenshot": "Export schematic as image (PNG — Pro)",
       "importLabel": "Import project",
-      "exportVlxLabel": "Export project (.vlx)",
+      "exportVlxLabel": "Export project (.mcum)",
       "exportLabel": "Export project (.zip)",
       "exportBomLabel": "Bill of Materials (CSV)",
       "exportScreenshotLabel": "Schematic image (PNG)",

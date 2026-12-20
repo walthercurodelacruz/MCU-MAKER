@@ -128,7 +128,8 @@ for (const c of CHIPS) {
   describe(`${c.name}.wasm: the artifact`, () => {
     it('was built from the sources next to it (buses/models/build.sh)', () => {
       const manifest = JSON.parse(readFileSync(models('manifest.json'), 'utf-8'));
-      const sha = (p: string) => createHash('sha256').update(readFileSync(models(p))).digest('hex');
+      const sha = (p: string) =>
+        createHash('sha256').update(readFileSync(models(p), 'utf-8').replace(/\r\n/g, '\n')).digest('hex');
       expect(manifest[c.name].sourceSha256).toBe(sha(`${c.name}.c`));
       expect(manifest[c.name].includeSha256).toEqual({
         'i2c_host.h': sha('i2c_host.h'),

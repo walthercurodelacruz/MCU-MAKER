@@ -309,7 +309,7 @@ export class BusRegistry {
    * never leave a stale twin listening.
    */
   attachSpi(desc: SpiDeviceDescriptor, device: SpiDevice): BusHandle {
-    this.spi.get(desc.owner) && this.detachSpi(desc.owner);
+    if (this.spi.get(desc.owner)) this.detachSpi(desc.owner);
     const entry: SpiEntry = {
       desc,
       device,
@@ -530,7 +530,7 @@ export class BusRegistry {
    * leave together when its handle is disposed.
    */
   attachI2c(desc: I2cTargetDescriptor, target: I2cTarget): BusHandle {
-    this.i2c.get(desc.owner) && this.detachI2c(desc.owner);
+    if (this.i2c.get(desc.owner)) this.detachI2c(desc.owner);
     const addresses: number[] = [];
     for (const a of desc.addresses) {
       if (Number.isInteger(a) && a >= 0 && a <= 0x7f && !addresses.includes(a)) addresses.push(a);
@@ -661,7 +661,7 @@ export class BusRegistry {
    * off, by identity.
    */
   attachUart(desc: UartEndpointDescriptor, endpoint: UartEndpoint): UartHandle {
-    this.uart.get(desc.owner) && this.detachUart(desc.owner);
+    if (this.uart.get(desc.owner)) this.detachUart(desc.owner);
     const entry: UartEntry = { desc, endpoint, rx: null, tx: null, key: '' };
     this.uart.set(desc.owner, entry);
     this.placeUart(entry);

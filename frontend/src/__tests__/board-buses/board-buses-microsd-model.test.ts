@@ -272,7 +272,9 @@ describe('the portable microSD model, browser host', () => {
   it('the committed wasm was built from the committed source', () => {
     // The model is product code, not a fixture: a stale .wasm means this suite
     // and the worker's are agreeing about a binary nobody can rebuild.
-    const sha = createHash('sha256').update(readFileSync(model('microsd.c'))).digest('hex');
+    const sha = createHash('sha256')
+      .update(readFileSync(model('microsd.c'), 'utf-8').replace(/\r\n/g, '\n'))
+      .digest('hex');
     expect(sha).toBe(MANIFEST.microsd.sourceSha256);
   });
 

@@ -9,12 +9,12 @@
 # al primer uso.
 #
 # Uso:      ./build-installer.sh
-# Instalar: sudo apt install ./dist-installer/mcu-maker_1.3.0_amd64.deb
+# Instalar: sudo apt install ./dist-installer/mcu-maker_1.4.0_amd64.deb
 #
 
 set -euo pipefail
 
-VERSION="1.3.0"
+VERSION="1.4.0"
 PKG="mcu-maker"
 ARCH="amd64"
 ARDUINO_CLI_VERSION="${ARDUINO_CLI_VERSION:-1.1.1}"
@@ -43,8 +43,23 @@ cargo build --manifest-path rust/Cargo.toml --release
 
 # ── 2. Frontend ───────────────────────────────────────────────────────
 echo "[2/5] Compilando interfaz web (frontend/dist)..."
-if [ ! -f frontend/dist/index.html ]; then
-  (cd frontend && npm install --legacy-peer-deps && npm run build:docker)
+NEED_FE_BUILD=0
+if [ ! -f frontend/dist/index.html ] || [ "${FORCE_FRONTEND_BUILD:-0}" = "1" ]; then
+  NEED_FE_BUILD=1
+elif [ frontend/package.json -nt frontend/dist/index.html ] \
+  || [ -n "$(find frontend/src frontend/public -newer frontend/dist/index.html -print -quit 2>/dev/null)" ]; then
+  NEED_FE_BUILD=1
+fi
+if [ "$NEED_FE_BUILD" -eq 1 ]; then
+  (
+    cd frontend
+    if [ ! -d node_modules ]; then
+      npm install --legacy-peer-deps
+    fi
+    npm run build:docker
+  )
+else
+  echo "--> frontend/dist ya está actualizado."
 fi
 
 # ── 3. Arduino CLI, pyserial y QEMU Runtime (Linux) ───────────────────
@@ -74,6 +89,7 @@ mkdir -p "$APPDIR/prebuilt/arduino-cli" \
          "$APPDIR/sdk" \
          "$STAGE/DEBIAN" "$STAGE/usr/bin" \
          "$STAGE/usr/share/applications" "$STAGE/usr/share/pixmaps" \
+         "$STAGE/usr/share/mime/packages" \
          "$STAGE/usr/share/doc/$PKG"
 
 for b in mcu-maker-launcher mcu-maker-server mcu-maker-worker mcu-maker-ide-bridge; do
@@ -187,17 +203,33 @@ fi
 EOF
 chmod 0755 "$STAGE/usr/bin/mcu-maker"
 
+cat > "$STAGE/usr/share/mime/packages/mcu-maker.xml" <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-mcu-maker+json">
+    <comment>Proyecto de MCU Maker (.mcum)</comment>
+    <sub-class-of type="application/json"/>
+    <glob pattern="*.mcum"/>
+    <icon name="mcu-maker"/>
+  </mime-type>
+</mime-info>
+EOF
+chmod 0644 "$STAGE/usr/share/mime/packages/mcu-maker.xml"
+
 cat > "$STAGE/usr/share/applications/mcu-maker.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=MCU Maker
 Comment=Plataforma abierta de simulación de microcontroladores
-Exec=/usr/bin/mcu-maker
+Exec=/usr/bin/mcu-maker %f
 Icon=mcu-maker
 Terminal=false
 Categories=Development;Electronics;Education;
+MimeType=application/x-mcu-maker+json;
 StartupWMClass=MCU Maker Launcher
 EOF
+chmod 0644 "$STAGE/usr/share/applications/mcu-maker.desktop"
+chmod 0755 "$STAGE/usr/share/applications" "$STAGE/usr/share/pixmaps" "$STAGE/usr/share/mime" "$STAGE/usr/share/mime/packages" "$STAGE/usr/share/doc/$PKG"
 
 cat > "$STAGE/DEBIAN/control" <<EOF
 Package: $PKG
@@ -207,6 +239,7 @@ Priority: optional
 Architecture: $ARCH
 Maintainer: Walther Curo De La Cruz <curo.walther@gmail.com>
 Depends: libc6 (>= 2.35), python3, python3-serial, libudev1, libfdt1, libgcrypt20, zlib1g, libgl1, libx11-6, libxcursor1, libxrandr2, libxi6, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, xdg-utils
+Recommends: shared-mime-info, desktop-file-utils
 Homepage: https://github.com/walthercurodelacruz/MCU-MAKER
 Description: MCU Maker - simulador de microcontroladores y circuitos
  Plataforma abierta de simulación de microcontroladores (Arduino AVR, Raspberry
@@ -269,9 +302,31 @@ if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
     fi
 fi
 
+if command -v update-mime-database >/dev/null 2>&1; then
+    update-mime-database /usr/share/mime >/dev/null 2>&1 || true
+fi
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database /usr/share/applications >/dev/null 2>&1 || true
+fi
+
 exit 0
 EOF
 chmod 0755 "$STAGE/DEBIAN/postinst"
+
+cat > "$STAGE/DEBIAN/postrm" <<'EOF'
+#!/bin/sh
+set -e
+
+if command -v update-mime-database >/dev/null 2>&1; then
+    update-mime-database /usr/share/mime >/dev/null 2>&1 || true
+fi
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database /usr/share/applications >/dev/null 2>&1 || true
+fi
+
+exit 0
+EOF
+chmod 0755 "$STAGE/DEBIAN/postrm"
 
 # ── 5. Construir .deb ─────────────────────────────────────────────────
 echo "[5/5] Generando .deb..."

@@ -21,7 +21,7 @@
         "title": "Arduinoライブラリを検索してインストール",
         "label": "ライブラリ"
       },
-      "import": "プロジェクトをインポート (.vlx MCU Maker または .zip Wokwi)",
+      "import": "プロジェクトをインポート (.mcum MCU Maker または .zip Wokwi)",
       "export": "現在のプロジェクトを.zipファイルとしてエクスポート",
       "uploadFirmware": "ファームウェアをアップロード (.hex, .bin, .elf, .ihex) してコンパイルをバイパス",
       "toggleConsole": "出力コンソールの表示切替",
@@ -33,7 +33,7 @@
       "exportBom": "部品表をエクスポート (CSV — Pro)",
       "exportScreenshot": "回路図を画像としてエクスポート (PNG — Pro)",
       "importLabel": "プロジェクトをインポート",
-      "exportVlxLabel": "プロジェクトをエクスポート (.vlx)",
+      "exportVlxLabel": "プロジェクトをエクスポート (.mcum)",
       "exportLabel": "プロジェクトをエクスポート (.zip)",
       "exportBomLabel": "部品表 (CSV)",
       "exportScreenshotLabel": "回路図画像 (PNG)",

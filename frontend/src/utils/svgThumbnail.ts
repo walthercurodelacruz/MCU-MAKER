@@ -22,8 +22,10 @@
 const BARE_AMPERSAND = /&(?!(?:amp|lt|gt|quot|apos|#[0-9]+|#x[0-9A-Fa-f]+);)/g;
 
 export function scalableSvgThumbnail(thumbnail: string | null | undefined): string | null {
-  const t = (thumbnail ?? '').trim().replace(BARE_AMPERSAND, '&amp;');
-  if (!t.startsWith('<svg')) return null;
+  const raw = (thumbnail ?? '').trim().replace(BARE_AMPERSAND, '&amp;');
+  const svgStart = raw.indexOf('<svg');
+  if (svgStart < 0) return null;
+  const t = svgStart > 0 ? raw.slice(svgStart) : raw;
   const end = t.indexOf('>');
   if (end < 0) return null;
   const open = t.slice(0, end);
