@@ -328,20 +328,22 @@ const ROWS: Row[] = [
 
 // ── Tests ────────────────────────────────────────────────────────────────────
 
+const normLF = (s: string) => s.replace(/\r\n/g, '\n');
+
 describe('D-010: the I2C examples carry the parts they read', () => {
   it('each fixture is the example sketch, byte for byte, as the compiler is handed it', () => {
     for (const row of ROWS) {
-      const sketch = readFileSync(fixture(row.id, ''), 'utf-8');
-      expect(sketch, `${row.id}: rebuild fixtures/examples-i2c/${row.id}`).toBe(exampleById(row.id).code);
+      const sketch = normLF(readFileSync(fixture(row.id, ''), 'utf-8'));
+      expect(sketch, `${row.id}: rebuild fixtures/examples-i2c/${row.id}`).toBe(normLF(exampleById(row.id).code));
     }
   });
 
   it('the EEPROM chip is the gallery 24C01, and the WASM the rig runs was built from that source', () => {
-    const gallery = readFileSync(GALLERY_EEPROM_C, 'utf-8');
+    const gallery = normLF(readFileSync(GALLERY_EEPROM_C, 'utf-8'));
     expect(createHash('sha256').update(gallery).digest('hex')).toBe(EEPROM_MANIFEST['eeprom-24c01'].sourceSha256);
     for (const row of ROWS) {
       for (const c of exampleById(row.id).components.filter((x) => typeOf(x) === 'custom-chip')) {
-        expect(c.properties.sourceC, `${row.id}/${c.id}`).toBe(gallery);
+        expect(normLF(String(c.properties.sourceC ?? '')), `${row.id}/${c.id}`).toBe(gallery);
         expect(JSON.parse(c.properties.chipJson).pins).toEqual(['A0', 'A1', 'A2', 'GND', 'VCC', 'WP', 'SCL', 'SDA']);
       }
     }

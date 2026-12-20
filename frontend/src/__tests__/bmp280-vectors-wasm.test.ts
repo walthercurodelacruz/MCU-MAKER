@@ -82,7 +82,8 @@ function bareHost(dev: WasmBMP280): VectorHost {
 describe('bmp280.wasm: the artifact', () => {
   it('was built from the sources next to it (buses/models/build.sh)', () => {
     const manifest = JSON.parse(readFileSync(models('manifest.json'), 'utf-8'));
-    const sha = (p: string) => createHash('sha256').update(readFileSync(models(p))).digest('hex');
+    const sha = (p: string) =>
+      createHash('sha256').update(readFileSync(models(p), 'utf-8').replace(/\r\n/g, '\n')).digest('hex');
     expect(manifest.bmp280.sourceSha256).toBe(sha('bmp280.c'));
     expect(manifest.bmp280.includeSha256).toEqual({ 'i2c_host.h': sha('i2c_host.h') });
   });

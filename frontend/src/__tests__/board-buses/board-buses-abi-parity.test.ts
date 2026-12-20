@@ -515,7 +515,9 @@ async function makeHost(): Promise<BrowserHost> {
 
 describe('the chip ABI in the browser runtime', () => {
   it('the committed wasm was built from the committed source', () => {
-    const sha = createHash('sha256').update(readFileSync(fixture('abi-probe.c'))).digest('hex');
+    const sha = createHash('sha256')
+      .update(readFileSync(fixture('abi-probe.c'), 'utf-8').replace(/\r\n/g, '\n'))
+      .digest('hex');
     expect(sha).toBe(MANIFEST['abi-probe'].sourceSha256);
   });
 

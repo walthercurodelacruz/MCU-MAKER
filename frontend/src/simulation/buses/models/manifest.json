@@ -1,31 +1,31 @@
 {
   "microsd": {
-    "sourceSha256": "0e8fc439ae32b6fdebb257b108038067530845064eedf7a687dfab348beabbe3"
+    "sourceSha256": "5edcf0ad64dbf69fb5e3a99484925f7642be476d8f9764e5ed1d7e8ab7782806"
   },
   "ds1307": {
-    "sourceSha256": "231d8a0cae9d1e61ae97672bce170bb71f6ab9fe4cb0f848b03babf5e2bdccef",
+    "sourceSha256": "ba07529506f1e701136234d17d42243ffde1db57ff400c2d2381c9668b4b80b0",
     "includeSha256": {
-      "i2c_host.h": "df7195ceace23604ee67982f283272c4fc4d9239f5aaf8c4919f848d3501ce0b",
-      "rtc.h": "dc825e9c968f249cf68b297330ecc1fc1731ef5d0dcc970229c93751ac3fba70"
+      "i2c_host.h": "dd750edf76929a56f82c497c07a70e80bf7d0a7bd7cabea8b3d68ca5d5b15d08",
+      "rtc.h": "d0fddbd70de4b0a38689ae1515c3fe03735c68b4fc2cefd7442a716658d528b1"
     }
   },
   "ds3231": {
-    "sourceSha256": "5f372799e2d7913f2a07b13438b425ca9cb6a872088a67e65b10b1cdf83d4ee2",
+    "sourceSha256": "cc351dd1f5624e7fbb4eb6d05081c22bc6b8212fe63320e6b7c6c3fe52b72685",
     "includeSha256": {
-      "i2c_host.h": "df7195ceace23604ee67982f283272c4fc4d9239f5aaf8c4919f848d3501ce0b",
-      "rtc.h": "dc825e9c968f249cf68b297330ecc1fc1731ef5d0dcc970229c93751ac3fba70"
+      "i2c_host.h": "dd750edf76929a56f82c497c07a70e80bf7d0a7bd7cabea8b3d68ca5d5b15d08",
+      "rtc.h": "d0fddbd70de4b0a38689ae1515c3fe03735c68b4fc2cefd7442a716658d528b1"
     }
   },
   "bmp280": {
-    "sourceSha256": "be77b226d003b010f62a6419f4f85dcfcc10b7654593f433b22d85406b4ce8c3",
+    "sourceSha256": "e0c85d4d127bd989f0cb5c4e7ee797dea1355207130b517416a909619889ec48",
     "includeSha256": {
-      "i2c_host.h": "df7195ceace23604ee67982f283272c4fc4d9239f5aaf8c4919f848d3501ce0b"
+      "i2c_host.h": "dd750edf76929a56f82c497c07a70e80bf7d0a7bd7cabea8b3d68ca5d5b15d08"
     }
   },
   "mpu6050": {
-    "sourceSha256": "0b08dd5da3f32a35c6de8facf3c8e5c896343c1244f15fec3bb83e07b76a1e04",
+    "sourceSha256": "32ab7c2bed79fe17defd9c2d08ea5c09583d800a614348fb8752eceaebf4549a",
     "includeSha256": {
-      "i2c_host.h": "df7195ceace23604ee67982f283272c4fc4d9239f5aaf8c4919f848d3501ce0b"
+      "i2c_host.h": "dd750edf76929a56f82c497c07a70e80bf7d0a7bd7cabea8b3d68ca5d5b15d08"
     }
   }
 }

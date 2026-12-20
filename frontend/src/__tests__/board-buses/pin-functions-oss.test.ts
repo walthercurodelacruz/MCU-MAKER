@@ -19,8 +19,6 @@ import '@wokwi/elements';
 import '../../components/mcu-maker-components/Esp32Element';
 import '../../components/mcu-maker-components/PiPicoWElement';
 import '../../components/mcu-maker-components/Attiny85Element';
-import '../../components/mcu-maker-components/Stm32BluePillElement';
-import { buildPi40PinHeader } from '../../components/mcu-maker-components/pi40PinHeader';
 import { BOARD_KIND_LABELS, type BoardKind } from '../../types/board';
 import { boardPinToNumber } from '../../utils/boardPinMapping';
 import '../../simulation/buses/boardPinTables';
@@ -32,7 +30,6 @@ import {
   type BusSignal,
   type PinFunction,
 } from '../../simulation/buses/pinFunctions';
-import { stm32PinNumber } from '../../simulation/buses/boardPinTables/stm32';
 
 const OSS_KINDS = Object.keys(BOARD_KIND_LABELS) as BoardKind[];
 
@@ -42,17 +39,13 @@ function missingTables(kinds: readonly string[]): string[] {
 
 // ── Pads: what a wire on the canvas can reach ────────────────────────────────
 
-/** The tag BoardOnCanvas renders for a kind (Pi Zero/1/2 are React wrappers over the same header). */
+/** The tag BoardOnCanvas renders for a kind. */
 function padNames(kind: BoardKind): string[] {
-  if (kind.startsWith('raspberry-pi-') && kind !== 'raspberry-pi-pico') {
-    return buildPi40PinHeader().map((p) => p.name);
-  }
   let tag: string;
   if (kind === 'arduino-uno' || kind === 'arduino-nano' || kind === 'arduino-mega')
     tag = `wokwi-${kind}`;
   else if (kind === 'raspberry-pi-pico' || kind === 'pi-pico-w') tag = 'mcu-maker-pi-pico-w';
   else if (kind === 'attiny85') tag = 'mcu-maker-attiny85';
-  else if (kind.startsWith('stm32-')) tag = `mcu-maker-${kind}`;
   else tag = 'mcu-maker-esp32';
   const el = document.createElement(tag);
   if (tag === 'mcu-maker-esp32') el.setAttribute('board-kind', kind);
@@ -96,44 +89,18 @@ const sorted = (xs: Iterable<number>) => Array.from(new Set(xs)).sort((a, b) => 
  * core picks the pin, the board has no pad for it, so begin() without pins
  * lands on a line no wire can touch.
  */
-const DEFAULTS_OFF_HEADER: Partial<Record<string, number[]>> = {
-  // SS = PB12: mcu_maker draws only part of the Discovery headers.
-  'stm32-f4-discovery': [stm32PinNumber('PB12')],
-};
+const DEFAULTS_OFF_HEADER: Partial<Record<string, number[]>> = {};
 
-/**
- * Header pins the silicon routes buses to but no pad reaches in
- * boardPinMapping.ts today. If one of these starts resolving, drop it here.
- */
-const PAD_MAP_GAPS: Partial<Record<string, number[]>> = {
-  // ID_SD/ID_SC (header pins 27/28) are mapped to -1 on purpose: HAT EEPROM.
-  'raspberry-pi-zero': [0, 1],
-  'raspberry-pi-1': [0, 1],
-  'raspberry-pi-2': [0, 1],
-  'raspberry-pi-3': [0, 1],
-  'raspberry-pi-4': [0, 1],
-  'raspberry-pi-5': [0, 1],
-};
-
-/**
- * Boards mcu_maker draws with part of the real header (Stm32BluePillElement
- * inlineConfig). Their tables keep the whole package, so the pad check only
- * runs one way for them.
- */
-const PARTIAL_HEADER_KINDS = new Set<string>([
-  'stm32-f4-discovery',
-  'stm32-olimex-h405',
-  'stm32-netduino-plus2',
-  'stm32-netduino2',
-]);
+const PAD_MAP_GAPS: Partial<Record<string, number[]>> = {};
 
 // ── Coverage ─────────────────────────────────────────────────────────────────
 
 describe('pin function tables: coverage of the OSS board kinds', () => {
-  it('enumerates the real board list, not an empty one', () => {
-    expect(OSS_KINDS.length).toBeGreaterThanOrEqual(30);
+  it('enumerates the 9 supported OSS board kinds', () => {
+    expect(OSS_KINDS.length).toBe(9);
     expect(OSS_KINDS).toContain('arduino-uno');
-    expect(OSS_KINDS).toContain('raspberry-pi-5');
+    expect(OSS_KINDS).toContain('raspberry-pi-pico');
+    expect(OSS_KINDS).toContain('esp32-s3');
   });
 
   it('the coverage check reports a kind without a table (negative control)', () => {
@@ -210,11 +177,6 @@ describe.each(OSS_KINDS)('pin function table of %s against the board pads', (kin
     const reach = reachablePins(kind);
     const listed = Object.keys(getBoardPinFunctions(kind)!.pins).map(Number);
     const unreachable = listed.filter((p) => !reach.has(p));
-    if (PARTIAL_HEADER_KINDS.has(kind)) {
-      // The drawn pads must still be a subset of the package the table covers.
-      expect(unreachable.length).toBeLessThan(listed.length);
-      return;
-    }
     expect(sorted(unreachable)).toEqual(sorted(PAD_MAP_GAPS[kind] ?? []));
   });
 });
@@ -222,7 +184,6 @@ describe.each(OSS_KINDS)('pin function table of %s against the board pads', (kin
 // ── Known answers ────────────────────────────────────────────────────────────
 
 type Expect = [string, number, BusKind, number, BusSignal];
-const S = stm32PinNumber;
 
 /** One row per datasheet / variant line checked by hand. */
 const KNOWN: Expect[] = [
@@ -264,34 +225,6 @@ const KNOWN: Expect[] = [
   ['esp32-c3', 7, 'spi', 2, 'mosi'],
   ['esp32-c3', 6, 'spi', 2, 'sck'],
   ['esp32-c3', 6, 'spi', 2, 'mosi'],
-  // STM32duino PeripheralPins.c (units 0-based: USART1 = 0, UART4 = 3, USART6 = 5).
-  ['stm32-bluepill', S('PA9'), 'uart', 0, 'tx'],
-  ['stm32-bluepill', S('PB6'), 'i2c', 0, 'scl'],
-  ['stm32-bluepill', S('PB6'), 'uart', 0, 'tx'],
-  ['stm32-bluepill-f103cb', S('PB13'), 'spi', 1, 'sck'],
-  ['stm32-bluepill-f103cb', S('PB13'), 'uart', 2, 'cts'],
-  ['stm32-blackpill', S('PA11'), 'uart', 5, 'tx'],
-  ['stm32-blackpill', S('PB12'), 'spi', 3, 'cs'],
-  ['stm32-blackpill', S('PB0'), 'spi', 4, 'sck'],
-  ['stm32-blackpill-f401', S('PB3'), 'i2c', 1, 'sda'],
-  ['stm32-f4-discovery', S('PD8'), 'uart', 2, 'tx'],
-  ['stm32-olimex-h405', S('PA0'), 'uart', 3, 'tx'],
-  ['stm32-netduino-plus2', S('PC12'), 'uart', 4, 'tx'],
-  ['stm32-netduino2', S('PC7'), 'uart', 5, 'rx'],
-  // BCM2835 / BCM2711 / RP1 alternate function tables.
-  ['raspberry-pi-3', 14, 'uart', 0, 'tx'],
-  ['raspberry-pi-3', 14, 'uart', 1, 'tx'],
-  ['raspberry-pi-zero', 18, 'spi', 1, 'cs'],
-  ['raspberry-pi-2', 2, 'i2c', 1, 'sda'],
-  ['raspberry-pi-4', 0, 'spi', 3, 'cs'],
-  ['raspberry-pi-4', 0, 'uart', 2, 'tx'],
-  ['raspberry-pi-4', 0, 'i2c', 6, 'sda'],
-  ['raspberry-pi-4', 12, 'uart', 5, 'tx'],
-  ['raspberry-pi-4', 13, 'i2c', 5, 'scl'],
-  ['raspberry-pi-5', 10, 'spi', 0, 'mosi'],
-  ['raspberry-pi-5', 10, 'uart', 3, 'cts'],
-  ['raspberry-pi-5', 10, 'i2c', 1, 'sda'],
-  ['raspberry-pi-5', 27, 'spi', 1, 'cs'],
 ];
 
 describe('pin function tables: known answers from the datasheets', () => {
@@ -308,8 +241,6 @@ describe('pin function tables: known answers from the datasheets', () => {
   });
 
   it('keeps slave-only and header-less controllers out', () => {
-    expect(controllerOf('raspberry-pi-5', 'spi', 4)).toBeUndefined(); // RP1 SPI4 is slave-only
-    expect(controllerOf('raspberry-pi-4', 'spi', 2)).toBeUndefined(); // BCM2711 SPI2 is not on the header
     expect(controllerOf('esp32-c3', 'i2c', 1)).toBeUndefined(); // the C3 has one I2C
     expect(controllerOf('arduino-uno', 'uart', 1)).toBeUndefined();
   });
@@ -321,19 +252,5 @@ describe('pin function tables: known answers from the datasheets', () => {
     expect(controllerOf('esp32-c3', 'uart', 0)?.arduino).toEqual(['Serial', 'Serial0']);
     expect(controllerOf('raspberry-pi-pico', 'spi', 1)?.arduino).toEqual(['SPI1']);
     expect(controllerOf('raspberry-pi-pico', 'i2c', 1)?.defaultPins).toEqual({ sda: 26, scl: 27 });
-    expect(controllerOf('stm32-olimex-h405', 'uart', 3)).toMatchObject({
-      name: 'UART4',
-      arduino: ['Serial', 'Serial4'],
-    });
-    expect(controllerOf('stm32-f4-discovery', 'uart', 1)).toMatchObject({
-      name: 'USART2',
-      arduino: ['Serial', 'Serial2'],
-    });
-    expect(controllerOf('raspberry-pi-4', 'spi', 0)?.defaultPins).toEqual({
-      sck: 11,
-      miso: 9,
-      mosi: 10,
-      cs: [8, 7],
-    });
   });
 });

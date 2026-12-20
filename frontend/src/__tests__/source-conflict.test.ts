@@ -162,13 +162,13 @@ describe('pre-flight demotion: a pin a component already sources is an input', (
     });
     expect(uno.snap.boards[0]!.pinStates['A0']).toBeUndefined();
     expect(uno.snap.boards[0]!.pinStates['7']).toEqual({ type: 'digital', v: 5 });
-    // An STM32's PA1 is a GPIO by name, not by parseInt.
-    const stm = buildPreflightSnapshot({
+    // A Pico's GP1 is a 3.3 V GPIO by silk name, not by parseInt.
+    const pico = buildPreflightSnapshot({
       components: [comp('r1', 'resistor', { value: '1000' })],
-      wires: [wire('w1', ['stm', 'PA1'], ['r1', '1']), wire('w2', ['r1', '2'], ['stm', 'GND'])],
-      boards: [board('stm', 'stm32-bluepill')],
+      wires: [wire('w1', ['pico', 'GP1'], ['r1', '1']), wire('w2', ['r1', '2'], ['pico', 'GND.1'])],
+      boards: [board('pico', 'raspberry-pi-pico')],
     });
-    expect(stm.snap.boards[0]!.pinStates['PA1']).toEqual({ type: 'digital', v: 3.3 });
+    expect(pico.snap.boards[0]!.pinStates['GP1']).toEqual({ type: 'digital', v: 3.3 });
   });
 
   it('names an invented source honestly when a conflict remains', () => {

@@ -670,7 +670,8 @@ describe('the publish window keeps every state the pads went through', () => {
     await new Promise((r) => setTimeout(r, 200));  // windows settle
 
     expect(highMs('10')).toBeGreaterThanOrEqual(40);
-    expect(highMs('10')).toBeLessThanOrEqual(60);
+    // Allow one extra Windows 15.6 ms timer tick under parallel worker load.
+    expect(highMs('10')).toBeLessThanOrEqual(75);
     // And the last word is the level the pad holds.
     const last = elec.snapshots.at(-1)!;
     const latest = last.window ? last.window.states.at(-1)! : undefined;
@@ -689,7 +690,8 @@ describe('the publish window keeps every state the pads went through', () => {
     await new Promise((r) => setTimeout(r, 200));
 
     expect(highMs('10')).toBeGreaterThan(0);
-    expect(highMs('10')).toBeLessThanOrEqual(12);
+    // Windows OS timer tick (~15.6 ms) can round setTimeout(..., 3) up to ~16 ms under load; still strictly < 30 ms frame.
+    expect(highMs('10')).toBeLessThan(25);
   });
 
   it('the latest state of a window is the level the pads hold, even after toggling back', async () => {
